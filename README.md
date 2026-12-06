@@ -18,7 +18,8 @@ Sources: Jooble, Work.ua, DOU.ua. Robota.ua is disabled (see "Known limits").
 - Mark a vacancy as "applied" or "not relevant". Statuses are private: every user has their own.
 - Filter by source and by status (all, applied, not applied, not relevant).
 - Start parsing of one source or of all sources.
-- Link a Telegram account (page "Telegram" on the site) and use the same vacancies in the bot.
+- Link a Telegram account (page "Telegram" on the site), 
+  use the same vacancies in the bot, and unlink it at any time.
 
 **Protection**
 - Pause of 10 minutes between two runs of the same source.
@@ -101,6 +102,7 @@ DB_PORT=...
 JOOBLE_API_KEY=your_api_key_here
 TELEGRAM_BOT_TOKEN=your_bot_token_here
 TELEGRAM_BOT_USERNAME=your_name_bot
+TELEGRAM_WEBHOOK_SECRET=your_webhook
 ```
 
 ---
@@ -121,8 +123,16 @@ A `.env` file must exist (see `.env.example`), because the test settings reuse t
 | Area | Files |
 |---|---|
 | Filters (junior level, Python, date) | `tests/test_filters.py` |
-| Parsers (DOU, Jooble, Work.ua) | `tests/parsers/` |
+| Parsers (DOU, Jooble, Work.ua) | `tests/jobs/parsers/` |
 | Services (save vacancies, statuses, start parsing, pause, guest rules) | `tests/test_services.py` |
+| Vacancy views (list, status buttons, safe redirect) | `tests/test_views.py` |
+| Registration (form and views) | `tests/accounts/test_forms.py`, `tests/accounts/test_views.py` |
+| Telegram linking (token, confirm, unlink, queries) | `tests/accounts/test_telegram_link.py` |
+| Telegram page on the site (access, token creation, unlink) | `tests/accounts/test_telegram_connect_view.py` |
+| Bot middleware and webhook (access, secret, errors) | `tests/bot/` |
+
+The bot code is async. Its tests run the async code with `async_to_sync`,
+and Telegram is replaced by fake objects, so no real message is sent.
 
 ---
 
@@ -170,7 +180,8 @@ vacancy_project/
 │   ├── views.py                # Vacancy list, status buttons, parse buttons
 │   ├── management/commands/
 │   │   ├── run_all.py          # Run all parsers
-│   │   ├── run_bot.py          # Run the Telegram bot
+│   │   ├── run_bot.py          # Run the Telegram bot (polling, local only)
+│   │   ├── set_webhook.py      # Tell Telegram the webhook address
 │   │   └── run_robota.py       # Run the Robota.ua parser
 │   ├── migrations/             # Database migrations (keep them in git)
 │   └── parsers/
@@ -192,17 +203,22 @@ vacancy_project/
 │
 ├── telegram_bot/
 │   ├── bot.py                  # Bot, dispatcher, menu commands
+│   ├── views.py                # Webhook: takes updates from Telegram
 │   ├── callbacks.py            # Button data classes
 │   ├── keyboards.py            # Buttons
 │   ├── middlewares.py          # Finds the site user by Telegram ID
 │   └── handlers/               # start, profile, vacancies
 │
 ├── tests/                      # pytest tests
-│   ├── parsers/                # DOU, Jooble, Work.ua
+│   ├── accounts/               # Registration, Telegram linking and page
+│   ├── bot/                    # Bot middleware, webhook
+│   ├── jobs/parsers/           # DOU, Jooble, Work.ua
 │   ├── test_filters.py
-│   └── test_services.py
+│   ├── test_services.py
+│   └── test_views.py
 │
 ├── templates/
+│   ├── accounts/               # register.html, login.html, telegram.html
 │   ├── base.html
 │   ├── jobs/vacancy_list.html
 │   ├── accounts/               # register.html, login.html
@@ -212,6 +228,7 @@ vacancy_project/
 │   ├── settings.py
 │   ├── settings_test.py        # Settings for tests (SQLite in memory)
 │   ├── urls.py
+│   ├── asgi.py                 # Used on Render (uvicorn)
 │   └── wsgi.py
 │
 ├── .env                        # Real secrets (not in git)
@@ -232,8 +249,8 @@ vacancy_project/
 - **Indeed** has a parser file, but it is not connected.
 - **Work.ua needs Chrome.** It is usually not installed on Render, so there this parser reports an error
   and the other sources still work.
-- **Telegram bot** works only locally (polling). Webhook on Render is not connected yet.
-- Keyword filters cannot read the full text of a vacancy.
+- **Telegram bot** runs on Render through a webhook. Locally it can run with polling
+  (`python manage.py run_bot`), but only while no webhook is set for that bot token.- Keyword filters cannot read the full text of a vacancy.
 - Parsing runs in a background thread. A server restart can interrupt a run
   (such a run is closed automatically after 15 minutes).
 
@@ -245,9 +262,6 @@ vacancy_project/
 - Parsing options: how many last days, keyword.
 - Users in the admin panel with editing.
 - AI helper that checks how well a vacancy matches.
-- Telegram webhook on Render.
-- Unlink Telegram from the account.
-- Tests for the bot and for account linking.
 
 ---
 
@@ -261,7 +275,7 @@ Every commit starts a new deploy automatically (Auto-Deploy: On Commit).
 | Setting | Value |
 |---|---|
 | Build Command | `pip install -r requirements.txt && python manage.py migrate && python manage.py collectstatic --noinput` |
-| Start Command | `gunicorn vacancy_project.wsgi` |
+| Start Command | `uvicorn vacancy_project.asgi:application --host 0.0.0.0 --port $PORT` |
 
 - **Build Command** installs packages, applies database migrations and collects static files (served by WhiteNoise). 
     Migrations run on every deploy, so tables are always up to date.
@@ -272,6 +286,17 @@ Every commit starts a new deploy automatically (Auto-Deploy: On Commit).
 Set these in the Render dashboard (Environment). Never put real values in git.
 
 `V_SECRET_KEY`, `DEBUG` (`False`), `ALLOWED_HOSTS`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT`, 
-`JOOBLE_API_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`
+`JOOBLE_API_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, `TELEGRAM_WEBHOOK_SECRET`
+
+### Telegram webhook
+
+After a deploy, tell Telegram where to send updates (run it once, and again if the address changes):
+
+```bash
+python manage.py set_webhook https://vacancy-project.onrender.com
+```
+
+The bot and the site share one process. A free Render service sleeps after 15 minutes
+without traffic, so the first answer after a pause can take about a minute.
 
 Live site: [https://vacancy-project.onrender.com/](https://vacancy-project.onrender.com/)
