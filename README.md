@@ -18,6 +18,7 @@ Sources: Jooble, Work.ua, DOU.ua. Robota.ua is disabled (see "Known limits").
 - Mark a vacancy as "applied" or "not relevant". Statuses are private: every user has their own.
 - Filter by source and by status (all, applied, not applied, not relevant).
 - Start parsing of one source or of all sources.
+- Link a Telegram account (page "Telegram" on the site) and use the same vacancies in the bot.
 
 **Protection**
 - Pause of 10 minutes between two runs of the same source.
@@ -77,6 +78,9 @@ One broken source does not stop the others. Errors are written to the log.
 python manage.py run_bot
 ```
 
+This runs the bot with polling, for local use only. To use the bot,
+open the "Telegram" page on the site, press the button and open the link in Telegram.
+
 ---
 
 ##  Configuration
@@ -96,6 +100,7 @@ DB_PORT=...
 
 JOOBLE_API_KEY=your_api_key_here
 TELEGRAM_BOT_TOKEN=your_bot_token_here
+TELEGRAM_BOT_USERNAME=your_name_bot
 ```
 
 ---
@@ -135,6 +140,8 @@ Each layer does one job:
 | Models | `jobs/models.py` | `Vacancy`, `UserVacancy`, `ParseRun`. |
 | Views | `jobs/views.py`, `accounts/views.py` | Take a request, return a page. They contain no business logic. |
 | Errors | `jobs/exceptions.py` | `ParserError`: a site could not be read. `ParseNotAllowed`: parsing cannot start now. |
+| Bot | `telegram_bot/` | Telegram interface (aiogram). Handlers call the same queries and services as the site. |
+| Account linking | `accounts/services.py` | One-time token links a Telegram ID to a site account. |
 
 
 ### Filters
@@ -174,13 +181,21 @@ vacancy_project/
 │       ├── robota.py           # Playwright (disabled)
 │       └── indeed.py           # Not connected yet
 │
-├── accounts/                   # Registration, login, logout
+├── accounts/                   # Registration, login, Telegram linking
+│   ├── models.py               # TelegramLink, TelegramLinkToken
+│   ├── services.py             # Create and confirm the link token
+│   ├── queries.py              # Read queries
+│   ├── exceptions.py           # LinkError
 │   ├── forms.py
 │   ├── views.py
 │   └── urls.py
 │
 ├── telegram_bot/
-│   └── bot.py
+│   ├── bot.py                  # Bot, dispatcher, menu commands
+│   ├── callbacks.py            # Button data classes
+│   ├── keyboards.py            # Buttons
+│   ├── middlewares.py          # Finds the site user by Telegram ID
+│   └── handlers/               # start, profile, vacancies
 │
 ├── tests/                      # pytest tests
 │   ├── parsers/                # DOU, Jooble, Work.ua
@@ -210,17 +225,18 @@ vacancy_project/
 
 ---
 
-##  Known limits
+## Known limits
 
-- **Robota.ua is disabled.** runs only by hand on a local machine (python manage.py run_robota), 
+- **Robota.ua is disabled.** It runs only by hand on a local machine (python manage.py run_robota),
   because Cloudflare blocks it unreliably and Render has no browser.
 - **Indeed** has a parser file, but it is not connected.
-- **Work.ua needs Chrome.** It is usually not installed on Render, so there this parser reports an error 
-    and the other sources still work.
-- **Telegram bot** still uses the old shared statuses on `Vacancy`, not the personal `UserVacancy` statuses.
+- **Work.ua needs Chrome.** It is usually not installed on Render, so there this parser reports an error
+  and the other sources still work.
+- **Telegram bot** works only locally (polling). Webhook on Render is not connected yet.
 - Keyword filters cannot read the full text of a vacancy.
-- Parsing runs in a background thread. A server restart can interrupt a run 
+- Parsing runs in a background thread. A server restart can interrupt a run
   (such a run is closed automatically after 15 minutes).
+
 
 ---
 
@@ -228,9 +244,10 @@ vacancy_project/
 
 - Parsing options: how many last days, keyword.
 - Users in the admin panel with editing.
-- Tests for views and permissions; GitHub Actions to run tests on every commit.
-- Telegram bot on personal statuses.
 - AI helper that checks how well a vacancy matches.
+- Telegram webhook on Render.
+- Unlink Telegram from the account.
+- Tests for the bot and for account linking.
 
 ---
 
@@ -255,6 +272,6 @@ Every commit starts a new deploy automatically (Auto-Deploy: On Commit).
 Set these in the Render dashboard (Environment). Never put real values in git.
 
 `V_SECRET_KEY`, `DEBUG` (`False`), `ALLOWED_HOSTS`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT`, 
-`JOOBLE_API_KEY`, `TELEGRAM_BOT_TOKEN`
+`JOOBLE_API_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`
 
 Live site: [https://vacancy-project.onrender.com/](https://vacancy-project.onrender.com/)
