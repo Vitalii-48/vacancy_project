@@ -19,6 +19,7 @@
     <a href="{% url 'home' %}">Головна</a>
     {% if user.is_authenticated %}
       Привіт, {{ user.username }}
+      <a href="{% url 'telegram_connect' %}">Telegram</a>
       <form method="post" action="{% url 'logout' %}" style="display:inline">
         {% csrf_token %}<button type="submit">Вийти</button>
       </form>

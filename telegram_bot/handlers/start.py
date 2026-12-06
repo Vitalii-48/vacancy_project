@@ -1,0 +1,38 @@
+from aiogram import F, Router
+from aiogram.filters import CommandObject, CommandStart
+from aiogram.types import Message
+from asgiref.sync import sync_to_async
+
+from accounts.exceptions import LinkError
+from accounts.queries import get_user_by_telegram_id
+from accounts.services import confirm_link
+
+router = Router()
+router.message.filter(F.chat.type == "private")
+
+
+@router.message(CommandStart())
+async def cmd_start(message: Message, command: CommandObject):
+    """Handle /start. With a token, it links the account."""
+    if message.from_user is None:
+        return
+
+    token = command.args
+    if not token:
+        user = await sync_to_async(get_user_by_telegram_id)(message.from_user.id)
+        if user:
+            await message.answer(f"Ви вже увійшли як {user.username}.")
+        else:
+            await message.answer(
+                "Щоб підключити акаунт, відкрийте посилання "
+                "зі сторінки «Telegram» на сайті."
+            )
+        return
+
+    try:
+        user = await sync_to_async(confirm_link)(token, message.from_user.id)
+    except LinkError as e:
+        await message.answer(str(e))
+        return
+
+    await message.answer(f"Telegram підключено до акаунта {user.username}.")

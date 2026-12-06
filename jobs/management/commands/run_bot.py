@@ -1,10 +1,21 @@
-# jobs\management\commands\run_bot.py
+import asyncio
+
 from django.core.management.base import BaseCommand
-from telegram_bot.bot import bot
+
+from telegram_bot.bot import create_bot, create_dispatcher, setup_commands
+
 
 class Command(BaseCommand):
-    help = "Запуск Telegram‑бота"
+    help = "Run the Telegram bot with polling (local use only)"
 
     def handle(self, *args, **options):
-        self.stdout.write(self.style.SUCCESS("🚀 Telegram‑бота запущено..."))
-        bot.polling(none_stop=True)
+        asyncio.run(self._run())
+
+    async def _run(self):
+        bot = create_bot()
+        await setup_commands(bot)
+        dp = create_dispatcher()
+        try:
+            await dp.start_polling(bot)
+        finally:
+            await bot.session.close()  # always close the connection

@@ -18,10 +18,6 @@ class Vacancy(models.Model):
     # Link is unique, so the same vacancy is never saved twice.
     link = models.URLField(max_length=500, unique=True)
     source = models.CharField(max_length=50, choices=Source)
-    # Temporary: the Telegram bot still uses these two fields.
-    # Later the statuses will live only in UserVacancy.
-    applied = models.BooleanField(default=False)  # I already applied
-    is_irrelevant = models.BooleanField(default=False)  # not interesting
     created_at = models.DateTimeField(auto_now_add=True)  # when we saved it
 
     class Meta:

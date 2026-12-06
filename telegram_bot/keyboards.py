@@ -1,0 +1,83 @@
+from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+
+from .callbacks import ActionCb, ListCb, MenuCb, RunCb, VacancyCb
+
+
+def sources_keyboard(sources) -> InlineKeyboardMarkup:
+    """One row per source: show its vacancies and refresh it."""
+    rows = [[
+        InlineKeyboardButton(
+            text="🌐 Всі джерела",
+            callback_data=ListCb(source="all", page=1).pack(),
+        ),
+        InlineKeyboardButton(
+            text="🔄 Оновити всі джерела",
+            callback_data=RunCb(source="all").pack(),
+        ),
+    ]]
+    for value, label in sources:
+        rows.append([
+            InlineKeyboardButton(
+                text=label,
+                callback_data=ListCb(source=value, page=1).pack(),
+            ),
+            InlineKeyboardButton(
+                text=f"🔄 Оновити {label}",
+                callback_data=RunCb(source=value).pack(),
+            ),
+        ])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def vacancies_keyboard(vacancies, source, page, pages) -> InlineKeyboardMarkup:
+    """One button per vacancy, then Back/Next, then "to sources"."""
+    rows = []
+    for v in vacancies:
+        text = f"{v.title} · {v.company}"[:60]  # keep the button short
+        rows.append([InlineKeyboardButton(
+            text=text,
+            callback_data=VacancyCb(id=v.id, source=source, page=page).pack(),
+        )])
+
+    nav = []
+    if page > 1:
+        nav.append(InlineKeyboardButton(
+            text="← Назад",
+            callback_data=ListCb(source=source, page=page - 1).pack(),
+        ))
+    if page < pages:
+        nav.append(InlineKeyboardButton(
+            text="Далі →",
+            callback_data=ListCb(source=source, page=page + 1).pack(),
+        ))
+    if nav:
+        rows.append(nav)
+
+    rows.append([InlineKeyboardButton(
+        text="⬅️ До джерел", callback_data=MenuCb().pack(),
+    )])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def vacancy_card_keyboard(vacancy, source, page) -> InlineKeyboardMarkup:
+    """Open link, status buttons, back to the list."""
+
+    def action(text, name):
+        return InlineKeyboardButton(
+            text=text,
+            callback_data=ActionCb(
+                id=vacancy.id, action=name, source=source, page=page
+            ).pack(),
+        )
+
+    rows = [
+        # A url button opens the site. The long link is not shown in the text.
+        [InlineKeyboardButton(text="🔗 Відкрити вакансію", url=vacancy.link)],
+        [action("✅ Відгукнувся", "applied"), action("❌ Нерелевантна", "irrelevant")],
+        [action("↩️ Скинути", "reset")],
+        [InlineKeyboardButton(
+            text="← До списку",
+            callback_data=ListCb(source=source, page=page).pack(),
+        )],
+    ]
+    return InlineKeyboardMarkup(inline_keyboard=rows)

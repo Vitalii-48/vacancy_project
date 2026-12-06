@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block content %}
+  <h1>Telegram</h1>
+
+  {% if is_linked %}
+    <p>✅ Telegram підключено.</p>
+  {% elif link_url %}
+    <p>Відкрийте посилання. Воно діє 15 хвилин і спрацює один раз.</p>
+    <p><a href="{{ link_url }}">Відкрити бота в Telegram</a></p>
+  {% else %}
+    <p>Telegram ще не підключено.</p>
+    <form method="post">
+      {% csrf_token %}
+      <button type="submit">Підключити Telegram</button>
+    </form>
+  {% endif %}
+{% endblock %}
