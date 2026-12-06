@@ -1,1 +1,1 @@
-web: gunicorn vacancy_project.wsgi
+web: uvicorn vacancy_project.asgi:application --host 0.0.0.0 --port $PORT
