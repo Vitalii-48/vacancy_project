@@ -1,6 +1,7 @@
 from aiogram import Bot, Dispatcher
 from aiogram.types import BotCommand
 from django.conf import settings
+from functools import lru_cache
 
 from .handlers import profile, start, vacancies
 
@@ -11,6 +12,7 @@ COMMANDS = [
     BotCommand(command="start", description="Підключити акаунт"),
 ]
 
+@lru_cache(maxsize=1)  # the dispatcher is made once, every next call returns the same one
 def create_bot() -> Bot:
     """Create the bot object. It sends messages to Telegram."""
     return Bot(token=settings.TELEGRAM_BOT_TOKEN)
