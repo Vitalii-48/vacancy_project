@@ -4,6 +4,10 @@
 
   {% if is_linked %}
     <p>✅ Telegram підключено.</p>
+    <form method="post" action="{% url 'telegram_unlink' %}">
+      {% csrf_token %}
+      <button type="submit">Відключити Telegram</button>
+    </form>
   {% elif link_url %}
     <p>Відкрийте посилання. Воно діє 15 хвилин і спрацює один раз.</p>
     <p><a href="{{ link_url }}">Відкрити бота в Telegram</a></p>

@@ -8,7 +8,7 @@ from django.utils import timezone
 from accounts.exceptions import LinkError
 from accounts.models import TelegramLink, TelegramLinkToken
 from accounts.queries import get_user_by_telegram_id, is_telegram_linked
-from accounts.services import confirm_link, create_link_token
+from accounts.services import confirm_link, create_link_token, unlink_telegram
 
 User = get_user_model()
 
@@ -172,3 +172,41 @@ class TestQueries:
         user.save()
 
         assert get_user_by_telegram_id(TG_ID) is None
+
+
+class TestUnlinkTelegram:
+    @pytest.mark.django_db
+    def test_removes_the_link(self, user):
+        TelegramLink.objects.create(user=user, telegram_id=TG_ID)
+
+        unlink_telegram(user)
+
+        assert not TelegramLink.objects.filter(user=user).exists()
+
+    @pytest.mark.django_db
+    def test_rejects_when_not_linked(self, user):
+        with pytest.raises(LinkError):
+            unlink_telegram(user)
+
+    @pytest.mark.django_db
+    def test_unused_tokens_stop_working(self, user):
+        # A token was made, then Telegram got linked another way.
+        token = create_link_token(user)
+        TelegramLink.objects.create(user=user, telegram_id=TG_ID)
+
+        unlink_telegram(user)
+
+        with pytest.raises(LinkError):
+            confirm_link(token, OTHER_TG_ID)
+
+    @pytest.mark.django_db
+    def test_telegram_can_be_linked_to_another_account_after_unlink(
+        self, user, other_user
+    ):
+        TelegramLink.objects.create(user=user, telegram_id=TG_ID)
+        unlink_telegram(user)
+
+        token = create_link_token(other_user)
+        confirm_link(token, TG_ID)
+
+        assert TelegramLink.objects.get(telegram_id=TG_ID).user == other_user

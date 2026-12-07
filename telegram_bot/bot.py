@@ -10,6 +10,7 @@ COMMANDS = [
     BotCommand(command="vacancies", description="Вакансії"),
     BotCommand(command="me", description="Мій акаунт"),
     BotCommand(command="start", description="Підключити акаунт"),
+    BotCommand(command="unlink", description="Відключити акаунт"),
 ]
 
 @lru_cache(maxsize=1)  # the dispatcher is made once, every next call returns the same one

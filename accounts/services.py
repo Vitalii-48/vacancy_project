@@ -71,3 +71,14 @@ def confirm_link(token: str, telegram_id: int):
     link_token.used_at = timezone.now()
     link_token.save(update_fields=["used_at"])
     return user
+
+
+@transaction.atomic
+def unlink_telegram(user) -> None:
+    """Remove the link between the account and its Telegram."""
+    deleted, _ = TelegramLink.objects.filter(user=user).delete()
+    if not deleted:
+        raise LinkError("Telegram не підключено.")
+
+    # Old unused tokens must not work after unlinking.
+    TelegramLinkToken.objects.filter(user=user, used_at__isnull=True).delete()

@@ -4,10 +4,11 @@ from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import redirect, render
 from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_POST
 
 from .exceptions import LinkError
 from .queries import is_telegram_linked
-from .services import create_link_token
+from .services import create_link_token, unlink_telegram
 
 
 from .forms import RegisterForm
@@ -45,3 +46,15 @@ def telegram_connect(request):
         "is_linked": is_telegram_linked(request.user),
         "link_url": link_url,
     })
+
+
+@login_required
+@require_POST  # unlinking changes data, so only POST is allowed
+def telegram_unlink(request):
+    try:
+        unlink_telegram(request.user)
+    except LinkError as e:
+        messages.error(request, str(e))
+    else:
+        messages.success(request, "Telegram відключено.")
+    return redirect("telegram_connect")

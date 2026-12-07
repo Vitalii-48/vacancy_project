@@ -73,3 +73,33 @@ def test_linked_user_gets_no_new_token(client, user):
     assert response.context["is_linked"] is True
     assert response.context["link_url"] is None
     assert TelegramLinkToken.objects.count() == 0
+
+
+@pytest.mark.django_db
+def test_unlink_removes_link(client, user):
+    TelegramLink.objects.create(user=user, telegram_id=111111)
+    client.force_login(user)
+
+    response = client.post(reverse("telegram_unlink"))
+
+    assert response.status_code == 302
+    assert not TelegramLink.objects.filter(user=user).exists()
+
+
+@pytest.mark.django_db
+def test_unlink_get_is_not_allowed(client, user):
+    TelegramLink.objects.create(user=user, telegram_id=111111)
+    client.force_login(user)
+
+    response = client.get(reverse("telegram_unlink"))
+
+    assert response.status_code == 405
+    assert TelegramLink.objects.filter(user=user).exists()
+
+
+@pytest.mark.django_db
+def test_guest_cannot_unlink(client):
+    response = client.post(reverse("telegram_unlink"))
+
+    assert response.status_code == 302
+    assert response.url.startswith(reverse("login"))
