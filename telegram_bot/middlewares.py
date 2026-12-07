@@ -3,8 +3,7 @@ from aiogram.types import CallbackQuery, Message
 from asgiref.sync import sync_to_async
 
 from accounts.queries import get_user_by_telegram_id
-
-NOT_LINKED_TEXT = "Спочатку підключіть акаунт: сторінка «Telegram» на сайті."
+from telegram_bot.constants import NOT_LINKED_TEXT
 
 
 class AuthMiddleware(BaseMiddleware):

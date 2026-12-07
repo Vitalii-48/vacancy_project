@@ -19,8 +19,8 @@ from telegram_bot.keyboards import (
     vacancy_card_keyboard,
 )
 from telegram_bot.middlewares import AuthMiddleware
+from telegram_bot.constants import PER_PAGE
 
-PER_PAGE = 8
 
 router = Router()
 router.message.filter(F.chat.type == "private")

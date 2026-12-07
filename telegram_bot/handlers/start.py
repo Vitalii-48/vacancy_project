@@ -1,11 +1,12 @@
 from aiogram import F, Router
-from aiogram.filters import CommandObject, CommandStart
+from aiogram.filters import Command, CommandObject, CommandStart
 from aiogram.types import Message
 from asgiref.sync import sync_to_async
 
 from accounts.exceptions import LinkError
 from accounts.queries import get_user_by_telegram_id
 from accounts.services import confirm_link
+from telegram_bot.constants import ABOUT_TEXT
 
 router = Router()
 router.message.filter(F.chat.type == "private")
@@ -36,3 +37,9 @@ async def cmd_start(message: Message, command: CommandObject):
         return
 
     await message.answer(f"Telegram підключено до акаунта {user.username}.")
+
+
+@router.message(Command("about"))
+async def cmd_about(message: Message):
+    """Short help. Open for everyone, also for not linked users."""
+    await message.answer(ABOUT_TEXT)
