@@ -5,7 +5,7 @@ from datetime import timedelta
 from django.db import IntegrityError, connection, transaction
 from django.utils import timezone
 
-from .constants import DEFAULT_DAYS
+from .constants import  CLEANUP_DAYS, DEFAULT_DAYS
 from .exceptions import ParseNotAllowed, ParserError
 from .models import ParseRun, UserVacancy, Vacancy
 from .parsers.registry import PARSERS
@@ -138,6 +138,10 @@ def _execute_run(run_id: int) -> None:
     finally:
         run.finished_at = timezone.now()
         run.save(update_fields=["status", "new_count", "error", "finished_at"])
+
+        # Clean up old vacancies after every parser run.
+        cleanup_quietly()
+
         # Every thread has its own database connection: close it.
         connection.close()
 
@@ -155,3 +159,26 @@ def start_parse_all(user, days: int = DEFAULT_DAYS) -> tuple[list[str], list[str
         else:
             started.append(label)
     return started, skipped
+
+
+def delete_old_vacancies(days: int = CLEANUP_DAYS) -> int:
+    """Delete old vacancies that no user applied to. Return how many."""
+    if days <= max(ALLOWED_DAYS):
+        raise ValueError(f"days must be greater than {max(ALLOWED_DAYS)}")
+
+    cutoff = timezone.now() - timedelta(days=days)
+    _, details = (
+        Vacancy.objects
+        .filter(created_at__lt=cutoff)
+        .exclude(user_states__applied=True)
+        .delete()
+    )
+    return details.get("jobs.Vacancy", 0)
+
+
+def cleanup_quietly() -> None:
+    """Cleanup must never break a parse run: a failure only goes to the log."""
+    try:
+        delete_old_vacancies()
+    except Exception:
+        logger.exception("Cleanup failed")

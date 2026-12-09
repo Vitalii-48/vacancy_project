@@ -233,3 +233,16 @@ class TestStartParseAll:
         assert "DOU.ua" in skipped[0]
         assert "DOU.ua" not in started
         assert len(started) == 2
+
+
+class TestDeleteVacancies:
+    @pytest.mark.django_db
+    def test_execute_run_calls_cleanup(self, monkeypatch):
+        monkeypatch.setitem(services.PARSERS, DOU, lambda days: [])
+        cleanup = Mock(return_value=0)
+        monkeypatch.setattr(services, "cleanup_quietly", cleanup)
+        run = ParseRun.objects.create(source=DOU)
+
+        _execute_run(run.pk)
+
+        cleanup.assert_called_once()
