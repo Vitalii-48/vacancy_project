@@ -19,3 +19,15 @@ def test_current_filter_is_marked():
     texts = [b.text for row in keyboard.inline_keyboard for b in row]
     assert "✓ Відгукнуті" in texts
     assert "Усі" in texts
+
+
+def test_sources_keyboard_buttons_have_valid_status():
+    from telegram_bot.keyboards import sources_keyboard
+
+    keyboard = sources_keyboard([("DOU.ua", "DOU")])
+
+    for row in keyboard.inline_keyboard:
+        for button in row:
+            if button.callback_data and button.callback_data.startswith("list:"):
+                data = ListCb.unpack(button.callback_data)
+                assert data.status == "all"
