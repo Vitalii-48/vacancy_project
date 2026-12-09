@@ -98,11 +98,11 @@ def _card_text(v) -> str:
         status = "—"
     return (
         f"{v.title}\n"
-        f"• {v.company}\n"
-        f"• {v.location}\n"
-        f"• {v.get_source_display()}\n"
-        f"• {v.created_at:%d.%m.%Y}\n"
-        f"• Статус: {status}"
+        f"🏢 {v.company}\n"
+        f"🏠 {v.location}\n"
+        f"🌐 {v.get_source_display()}\n"
+        f"📅 {v.created_at:%d.%m.%Y}\n"
+        f"🏷️ Статус: {status}"
     )
 
 

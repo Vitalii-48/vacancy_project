@@ -17,9 +17,8 @@ def test_longest_button_fits_telegram_limit():
 def test_current_filter_is_marked():
     keyboard = vacancies_keyboard([], "DOU.ua", "applied", 1, 1)
     texts = [b.text for row in keyboard.inline_keyboard for b in row]
-    assert "✓ Відгукнуті" in texts
-    assert "Усі" in texts
-
+    assert "☑ Відгукнуті" in texts
+    assert "☐ Усі" in texts
 
 def test_sources_keyboard_buttons_have_valid_status():
     from telegram_bot.keyboards import sources_keyboard

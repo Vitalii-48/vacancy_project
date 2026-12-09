@@ -35,8 +35,7 @@ def vacancies_keyboard(vacancies, source, status, page, pages) -> InlineKeyboard
     # Two rows of two: four long labels do not fit in one row.
     filter_buttons = [
         InlineKeyboardButton(
-            text=f"✓ {label}" if value == status else label,
-            callback_data=ListCb(source=source, page=1, status=value).pack(),
+            text=f"☑ {label}" if value == status else f"☐ {label}",            callback_data=ListCb(source=source, page=1, status=value).pack(),
         )
         for value, label in STATUS_FILTERS
     ]
