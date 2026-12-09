@@ -33,3 +33,12 @@ ABOUT_TEXT = (
     "У картці можна відкрити вакансію, позначити «Відгукнувся» "
     "або «Нерелевантна». Статуси особисті, їх бачите тільки ви."
 )
+
+# Status filter buttons: (value, label). Values match jobs.queries.VALID_STATUSES.
+STATUS_FILTERS = [
+    ("all", "Усі"),
+    ("applied", "Відгукнуті"),
+    ("unapplied", "Не відгукнуті"),
+    ("irrelevant", "Нерелевантні"),
+]
+STATUS_LABELS = dict(STATUS_FILTERS)

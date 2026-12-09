@@ -1,6 +1,7 @@
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
 from .callbacks import ActionCb, ListCb, MenuCb, RunCb, VacancyCb
+from .constants import STATUS_FILTERS
 
 
 def sources_keyboard(sources) -> InlineKeyboardMarkup:
@@ -29,26 +30,35 @@ def sources_keyboard(sources) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-def vacancies_keyboard(vacancies, source, page, pages) -> InlineKeyboardMarkup:
-    """One button per vacancy, then Back/Next, then "to sources"."""
-    rows = []
+def vacancies_keyboard(vacancies, source, status, page, pages) -> InlineKeyboardMarkup:
+    """Filter buttons, one button per vacancy, Back/Next, then "to sources"."""
+    # Two rows of two: four long labels do not fit in one row.
+    filter_buttons = [
+        InlineKeyboardButton(
+            text=f"✓ {label}" if value == status else label,
+            callback_data=ListCb(source=source, page=1, status=value).pack(),
+        )
+        for value, label in STATUS_FILTERS
+    ]
+    rows = [filter_buttons[:2], filter_buttons[2:]]
+
     for v in vacancies:
-        text = f"{v.title} · {v.company}"[:60]  # keep the button short
+        text = f"{v.title} · {v.company}"[:60]
         rows.append([InlineKeyboardButton(
             text=text,
-            callback_data=VacancyCb(id=v.id, source=source, page=page).pack(),
+            callback_data=VacancyCb(id=v.id, source=source, page=page, status=status).pack(),
         )])
 
     nav = []
     if page > 1:
         nav.append(InlineKeyboardButton(
             text="← Назад",
-            callback_data=ListCb(source=source, page=page - 1).pack(),
+            callback_data=ListCb(source=source, page=page - 1, status=status).pack(),
         ))
     if page < pages:
         nav.append(InlineKeyboardButton(
             text="Далі →",
-            callback_data=ListCb(source=source, page=page + 1).pack(),
+            callback_data=ListCb(source=source, page=page + 1, status=status).pack(),
         ))
     if nav:
         rows.append(nav)
@@ -59,25 +69,24 @@ def vacancies_keyboard(vacancies, source, page, pages) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-def vacancy_card_keyboard(vacancy, source, page) -> InlineKeyboardMarkup:
-    """Open link, status buttons, back to the list."""
+def vacancy_card_keyboard(vacancy, source, page, status) -> InlineKeyboardMarkup:
+    """Open link, status buttons, back to the same filtered list."""
 
     def action(text, name):
         return InlineKeyboardButton(
             text=text,
             callback_data=ActionCb(
-                id=vacancy.id, action=name, source=source, page=page
+                id=vacancy.id, action=name, source=source, page=page, status=status
             ).pack(),
         )
 
     rows = [
-        # A url button opens the site. The long link is not shown in the text.
         [InlineKeyboardButton(text="🔗 Відкрити вакансію", url=vacancy.link)],
         [action("✅ Відгукнувся", "applied"), action("❌ Нерелевантна", "irrelevant")],
         [action("↩️ Скинути", "reset")],
         [InlineKeyboardButton(
             text="← До списку",
-            callback_data=ListCb(source=source, page=page).pack(),
+            callback_data=ListCb(source=source, page=page, status=status).pack(),
         )],
     ]
     return InlineKeyboardMarkup(inline_keyboard=rows)

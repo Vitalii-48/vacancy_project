@@ -5,7 +5,11 @@ from aiogram.types import CallbackQuery, Message
 from asgiref.sync import sync_to_async
 
 from jobs.exceptions import ParseNotAllowed
-from jobs.queries import get_available_sources, get_vacancy, get_vacancy_page
+from jobs.queries import (
+    VALID_STATUSES,
+    get_available_sources,
+    get_vacancy,
+    get_vacancy_page)
 from jobs.services import (
     STATUS_FIELDS,
     set_vacancy_status,
@@ -19,7 +23,7 @@ from telegram_bot.keyboards import (
     vacancy_card_keyboard,
 )
 from telegram_bot.middlewares import AuthMiddleware
-from telegram_bot.constants import PER_PAGE
+from telegram_bot.constants import PER_PAGE, STATUS_LABELS
 
 
 router = Router()
@@ -56,23 +60,31 @@ async def show_page(call: CallbackQuery, callback_data: ListCb, user):
     sources = await sync_to_async(get_available_sources)()
     labels = dict(sources)
     source = callback_data.source
+    status = callback_data.status
     if source != "all" and source not in labels:
         await call.answer("Невідоме джерело.", show_alert=True)
         return
+    # Button data can be forged, so accept only known statuses.
+    if status not in VALID_STATUSES:
+        await call.answer("Невідомий фільтр.", show_alert=True)
+        return
 
     vacancies, page, pages = await sync_to_async(get_vacancy_page)(
-        user, None if source == "all" else source, "all", callback_data.page, PER_PAGE,
+        user, None if source == "all" else source, status, callback_data.page, PER_PAGE,
     )
 
-    title = "Всі джерела" if source == "all" else labels[source]
+    title = f"{'Всі джерела' if source == 'all' else labels[source]} · {STATUS_LABELS[status]}"
     if not vacancies:
         text = f"{title}: вакансій не знайдено."
     else:
         text = f"{title}. Сторінка {page} з {pages}:"
 
-    await call.message.edit_text(
-        text, reply_markup=vacancies_keyboard(vacancies, source, page, pages),
-    )
+    try:
+        await call.message.edit_text(
+            text, reply_markup=vacancies_keyboard(vacancies, source, status, page, pages),
+        )
+    except TelegramBadRequest:
+        pass  # the user pressed the filter that is already active: nothing changes
     await call.answer()
 
 
@@ -94,7 +106,7 @@ def _card_text(v) -> str:
     )
 
 
-async def _show_card(call: CallbackQuery, user, vacancy_id: int, source: str, page: int):
+async def _show_card(call: CallbackQuery, user, vacancy_id: int, source: str, page: int, status: str):
     """Load the vacancy and show its card in the same message."""
     vacancy = await sync_to_async(get_vacancy)(user, vacancy_id)
     if vacancy is None:
@@ -103,7 +115,7 @@ async def _show_card(call: CallbackQuery, user, vacancy_id: int, source: str, pa
     try:
         await call.message.edit_text(
             _card_text(vacancy),
-            reply_markup=vacancy_card_keyboard(vacancy, source, page),
+            reply_markup=vacancy_card_keyboard(vacancy, source, page, status),
         )
     except TelegramBadRequest:
         pass
@@ -115,7 +127,7 @@ async def open_vacancy(call: CallbackQuery, callback_data: VacancyCb, user):
     if not isinstance(call.message, Message):
         await call.answer()
         return
-    await _show_card(call, user, callback_data.id, callback_data.source, callback_data.page)
+    await _show_card(call, user, callback_data.id, callback_data.source, callback_data.page, callback_data.status)
 
 
 @router.callback_query(ActionCb.filter())
@@ -135,7 +147,7 @@ async def change_status(call: CallbackQuery, callback_data: ActionCb, user):
         return
 
     await sync_to_async(set_vacancy_status)(user, vacancy, callback_data.action)
-    await _show_card(call, user, callback_data.id, callback_data.source, callback_data.page)
+    await _show_card(call, user, callback_data.id, callback_data.source, callback_data.page, callback_data.status)
 
 
 @router.callback_query(RunCb.filter())

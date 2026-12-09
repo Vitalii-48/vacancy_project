@@ -5,6 +5,7 @@ class ListCb(CallbackData, prefix="list"):
     """Button: show one page of the vacancy list."""
     source: str  # "all" or a source value like "DOU.ua"
     page: int
+    status: str
 
 
 class VacancyCb(CallbackData, prefix="vac"):
@@ -12,6 +13,7 @@ class VacancyCb(CallbackData, prefix="vac"):
     id: int
     source: str
     page: int  # so the "Back" button returns to the same page
+    status: str
 
 
 class MenuCb(CallbackData, prefix="menu"):
@@ -24,6 +26,7 @@ class ActionCb(CallbackData, prefix="act"):
     action: str
     source: str  # kept so the "Back" button knows where to return
     page: int
+    status: str
 
 
 class RunCb(CallbackData, prefix="run"):
