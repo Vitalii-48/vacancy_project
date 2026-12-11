@@ -97,8 +97,10 @@
                 <td>
                   {% if v.user_applied %}✅ Відгукнувся{% elif v.user_irrelevant %}❌ Нерелевантна{% else %}—{% endif %}
                 </td>
-                <td>
-                  <a href="{% url 'ai_analyze' v.id %}">Розібрати з AI</a>
+                <td class="actions">
+                  <form method="get" action="{% url 'ai_analyze' v.id %}">
+                    <button type="submit">Розібрати з AI</button>
+                  </form>
                   <form method="post" action="{% url 'set_status' v.id %}">
                     {% csrf_token %}
                     <input type="hidden" name="next" value="{{ request.get_full_path }}">
