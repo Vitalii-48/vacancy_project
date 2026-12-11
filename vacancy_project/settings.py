@@ -8,13 +8,18 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # Environment variables and API keys
 SECRET_KEY = config("V_SECRET_KEY")
 DEBUG = config("DEBUG", default=False, cast=bool)
+ALLOWED_HOSTS = config("ALLOWED_HOSTS", default="localhost,127.0.0.1").split(",")
+
 JOOBLE_API_KEY = config("JOOBLE_API_KEY")
+
 TELEGRAM_BOT_USERNAME = config("TELEGRAM_BOT_USERNAME", default="")
 TELEGRAM_BOT_TOKEN = config("TELEGRAM_BOT_TOKEN", default="")
 TELEGRAM_WEBHOOK_SECRET = config("TELEGRAM_WEBHOOK_SECRET", default="")
 
-# Allowed hosts
-ALLOWED_HOSTS = config("ALLOWED_HOSTS", default="localhost,127.0.0.1").split(",")
+# AI provider (Groq). The model has no default on purpose.
+AI_API_KEY = config("AI_API_KEY", default="")
+AI_MODEL = config("AI_MODEL", default="")
+AI_TIMEOUT = config("AI_TIMEOUT", default=30, cast=int)
 
 # Installed applications
 INSTALLED_APPS = [
@@ -25,7 +30,7 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "jobs",                 # vacancies app
-    "accounts",
+    "accounts",             # registration, login, Telegram linking, profile
     "telegram_bot",         # Telegram integration
 ]
 
@@ -45,6 +50,9 @@ MIDDLEWARE = [
 # URL configuration
 ROOT_URLCONF = "vacancy_project.urls"
 
+# WSGI application
+WSGI_APPLICATION = "vacancy_project.wsgi.application"
+
 # Template configuration
 TEMPLATES = [
     {
@@ -62,8 +70,6 @@ TEMPLATES = [
     },
 ]
 
-# WSGI application
-WSGI_APPLICATION = "vacancy_project.wsgi.application"
 
 # Database configuration
 DATABASES = {
@@ -77,6 +83,9 @@ DATABASES = {
     }
 }
 
+# Default primary key field
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
 # Password validation
 AUTH_PASSWORD_VALIDATORS = [
     {
@@ -84,6 +93,11 @@ AUTH_PASSWORD_VALIDATORS = [
         "OPTIONS": {"min_length": 8},
     },
 ]
+
+# Logging configuration
+LOGIN_URL = "login"
+LOGIN_REDIRECT_URL = "home"
+LOGOUT_REDIRECT_URL = "home"
 
 # Internationalization and timezone
 LANGUAGE_CODE = "uk"
@@ -102,21 +116,25 @@ STORAGES = {
     "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"},
 }
 
-# Default primary key field
-DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+# Security (production only)
+if not DEBUG:
+    # Render terminates HTTPS in its proxy: trust its header, so request.is_secure() is correct.
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
 
-# Logging configuration
+# Logging
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
+    "formatters": {
+        "simple": {"format": "{asctime} {levelname} {name}: {message}", "style": "{"},
+    },
     "handlers": {
-        "console": {"class": "logging.StreamHandler"},
+        "console": {"class": "logging.StreamHandler", "formatter": "simple"},
     },
-    "loggers": {
-        "jobs": {"handlers": ["console"], "level": "INFO"},
-    },
+    # Everything (accounts, telegram_bot, ...) goes to the console from WARNING up.
+    "root": {"handlers": ["console"], "level": "WARNING"},
+    # Our jobs app is more talkative: INFO and up (parser runs, AI problems).
+    "loggers": {"jobs": {"level": "INFO"}},
 }
-
-LOGIN_URL = "login"
-LOGIN_REDIRECT_URL = "home"
-LOGOUT_REDIRECT_URL = "home"

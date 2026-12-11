@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block content %}
+  <h1>Розбір вакансії з AI</h1>
+  <p>
+    <a href="{{ vacancy.link }}" target="_blank" rel="noopener noreferrer">{{ vacancy.title }}</a>
+    · {{ vacancy.company }} · {{ vacancy.get_source_display }}
+  </p>
+  <p><a href="{% url 'home' %}">← До списку</a></p>
+
+  <form method="post">
+    {% csrf_token %}
+
+    <label for="{{ form.resume_text.id_for_label }}">
+      Текст з резюме (без телефону й пошти, до 1000 символів):
+    </label>
+    <p><small>⚠ Текст відправляється стороннього AI-сервісу. Не вставляйте особисті контакти.</small></p>
+    {{ form.resume_text.errors }}
+    {{ form.resume_text }}
+
+    <p><button type="submit" name="action" value="analyze">Проаналізувати</button></p>
+    <p>Залишилось запитів сьогодні: {{ remaining }}</p>
+
+    {% if has_chat %}
+      {% if no_description %}
+        <p><strong>⚠ Опису немає, висновок неточний.</strong></p>
+      {% endif %}
+      {% for turn in turns %}
+        <div>
+          <strong>{% if turn.role == "user" %}Ви{% else %}AI{% endif %}:</strong>
+          {{ turn.content|linebreaks }}
+        </div>
+      {% endfor %}
+
+      {% if followups_left > 0 %}
+        <p>
+          <label for="{{ question_form.question.id_for_label }}">
+            Уточнююче запитання (залишилось {{ followups_left }}):
+          </label>
+        </p>
+        {{ question_form.question }}
+        <p><button type="submit" name="action" value="ask">Запитати</button></p>
+      {% endif %}
+    {% endif %}
+
+    <hr>
+    {# Profile buttons: only one is shown, depending on the saved text #}
+    {% if profile_button == "save" %}
+      <button type="submit" name="action" value="profile_save">Зберегти профіль</button>
+    {% elif profile_button == "update" %}
+      <button type="submit" name="action" value="profile_update">Оновити дані</button>
+    {% else %}
+      <button type="submit" name="action" value="profile_delete">Видалити дані</button>
+    {% endif %}
+  </form>
+{% endblock %}

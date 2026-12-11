@@ -1,0 +1,236 @@
+from unittest.mock import Mock
+
+import pytest
+from django.contrib.auth import get_user_model
+from django.urls import reverse
+
+from accounts.models import Profile
+from accounts.text import clean_resume_text
+from jobs import ai_service
+from jobs.ai_limits import refund_request, remaining_requests, spend_request
+from jobs.constants import AI_DAILY_LIMIT, AI_MAX_FOLLOWUPS
+from jobs.exceptions import AIError, AIQuotaExceeded
+from jobs.models import Vacancy
+
+User = get_user_model()
+
+RESUME = "Junior Python developer. Django, PostgreSQL, pytest."
+
+
+@pytest.fixture
+def user():
+    return User.objects.create_user(username="test", email="test@gmail.com", password="testpass")
+
+
+@pytest.fixture
+def other_user():
+    return User.objects.create_user(username="user2", email="user2@gmail.com", password="testpass")
+
+
+@pytest.fixture
+def vacancy():
+    return Vacancy.objects.create(
+        title="Junior Python Developer",
+        company="Middels",
+        link="https://jobs.dou.ua/companies/middels/vacancies/1/",
+        source=Vacancy.Source.DOU.value,
+    )
+
+
+@pytest.fixture
+def ai(monkeypatch):
+    """Fake AI and fake vacancy page: no network."""
+    ask = Mock(return_value="Підходить.")
+    monkeypatch.setattr(ai_service, "ask_ai", ask)
+    monkeypatch.setattr(ai_service, "fetch_vacancy_text", lambda link: "Опис вакансії. " * 30)
+    return ask
+
+
+def page_url(vacancy):
+    return reverse("ai_analyze", args=[vacancy.pk])
+
+
+def post(client, vacancy, action, resume=RESUME, **extra):
+    return client.post(page_url(vacancy), {"action": action, "resume_text": resume, **extra})
+
+
+# --- text cleaning ---
+def test_clean_removes_email_phone_and_handle_but_keeps_year_ranges():
+    text = "Python dev, me@mail.com, +380 50 123 45 67, @my_nick, 2020 - 2023 Django"
+
+    result = clean_resume_text(text)
+
+    assert "@" not in result
+    assert "380" not in result
+    assert "2020 - 2023 Django" in result
+
+
+# --- daily limit ---
+@pytest.mark.django_db
+def test_spend_stops_at_limit(user):
+    for _ in range(AI_DAILY_LIMIT):
+        spend_request(user)
+
+    with pytest.raises(AIQuotaExceeded):
+        spend_request(user)
+    assert remaining_requests(user) == 0
+
+
+@pytest.mark.django_db
+def test_refund_gives_request_back(user):
+    day = spend_request(user)
+    refund_request(user, day)
+
+    assert remaining_requests(user) == AI_DAILY_LIMIT
+
+
+# --- access ---
+@pytest.mark.django_db
+def test_guest_is_sent_to_login(client, vacancy, ai):
+    assert client.get(page_url(vacancy)).status_code == 302
+    assert post(client, vacancy, "analyze").status_code == 302
+    ai.assert_not_called()
+
+
+@pytest.mark.django_db
+def test_unknown_action_is_rejected(client, user, vacancy):
+    client.force_login(user)
+
+    assert post(client, vacancy, "hack").status_code == 400
+
+
+@pytest.mark.django_db
+def test_missing_vacancy_gives_404(client, user):
+    client.force_login(user)
+
+    assert client.get(reverse("ai_analyze", args=[999])).status_code == 404
+
+
+@pytest.mark.django_db
+def test_page_never_shows_profile_of_another_user(client, user, other_user, vacancy):
+    Profile.objects.create(user=other_user, resume_text="SECRET RESUME")
+    client.force_login(user)
+
+    response = client.get(page_url(vacancy))
+
+    assert "SECRET RESUME" not in response.content.decode()
+
+
+# --- analysis ---
+@pytest.mark.django_db
+def test_analyze_shows_answer_and_spends_one_request(client, user, vacancy, ai):
+    client.force_login(user)
+
+    response = post(client, vacancy, "analyze")
+
+    assert "Підходить." in response.content.decode()
+    assert remaining_requests(user) == AI_DAILY_LIMIT - 1
+    assert response.context["no_description"] is False
+
+
+@pytest.mark.django_db
+def test_analyze_warns_when_vacancy_page_is_not_loaded(client, user, vacancy, ai, monkeypatch):
+    monkeypatch.setattr(ai_service, "fetch_vacancy_text", lambda link: None)
+    client.force_login(user)
+
+    response = post(client, vacancy, "analyze")
+
+    assert response.context["no_description"] is True
+
+
+@pytest.mark.django_db
+def test_failed_ai_gives_the_request_back(client, user, vacancy, ai):
+    ai.side_effect = AIError("AI зараз недоступний.")
+    client.force_login(user)
+
+    response = post(client, vacancy, "analyze")
+
+    assert remaining_requests(user) == AI_DAILY_LIMIT
+    assert "AI зараз недоступний" in response.content.decode()
+    assert response.context["has_chat"] is False
+
+
+@pytest.mark.django_db
+def test_analyze_with_empty_text_costs_nothing(client, user, vacancy, ai):
+    client.force_login(user)
+
+    post(client, vacancy, "analyze", resume="   ")
+
+    ai.assert_not_called()
+    assert remaining_requests(user) == AI_DAILY_LIMIT
+
+
+@pytest.mark.django_db
+def test_no_ai_call_when_limit_is_used_up(client, user, vacancy, ai):
+    for _ in range(AI_DAILY_LIMIT):
+        spend_request(user)
+    client.force_login(user)
+
+    post(client, vacancy, "analyze")
+
+    ai.assert_not_called()
+
+
+# --- follow-up questions ---
+@pytest.mark.django_db
+def test_follow_up_needs_an_analysis_first(client, user, vacancy, ai):
+    client.force_login(user)
+
+    post(client, vacancy, "ask", question="Що таке ORM?")
+
+    ai.assert_not_called()
+
+
+@pytest.mark.django_db
+def test_follow_up_is_refused_when_profile_changed(client, user, vacancy, ai):
+    client.force_login(user)
+    post(client, vacancy, "analyze")
+
+    post(client, vacancy, "ask", resume="Totally different text", question="Що таке ORM?")
+
+    assert ai.call_count == 1  # only the analysis
+    assert remaining_requests(user) == AI_DAILY_LIMIT - 1  # the refused question is free
+
+
+@pytest.mark.django_db
+def test_only_three_follow_ups_per_analysis(client, user, vacancy, ai):
+    client.force_login(user)
+    post(client, vacancy, "analyze")
+    for _ in range(AI_MAX_FOLLOWUPS):
+        post(client, vacancy, "ask", question="Що таке ORM?")
+
+    post(client, vacancy, "ask", question="Ще одне?")
+
+    assert ai.call_count == 1 + AI_MAX_FOLLOWUPS
+    assert remaining_requests(user) == AI_DAILY_LIMIT - 1 - AI_MAX_FOLLOWUPS
+
+
+@pytest.mark.django_db
+def test_opening_the_page_erases_the_chat(client, user, vacancy, ai):
+    client.force_login(user)
+    post(client, vacancy, "analyze")
+
+    response = client.get(page_url(vacancy))
+
+    assert response.context["has_chat"] is False
+
+
+# --- profile ---
+@pytest.mark.django_db
+def test_save_profile_stores_cleaned_text(client, user, vacancy):
+    client.force_login(user)
+
+    response = post(client, vacancy, "profile_save", resume="Python dev me@mail.com")
+
+    assert response.status_code == 302
+    assert Profile.objects.get(user=user).resume_text == "Python dev"
+
+
+@pytest.mark.django_db
+def test_delete_profile(client, user, vacancy):
+    Profile.objects.create(user=user, resume_text=RESUME)
+    client.force_login(user)
+
+    post(client, vacancy, "profile_delete")
+
+    assert not Profile.objects.filter(user=user).exists()

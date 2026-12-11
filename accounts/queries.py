@@ -1,4 +1,4 @@
-from .models import TelegramLink
+from .models import Profile, TelegramLink
 
 
 def is_telegram_linked(user) -> bool:
@@ -14,3 +14,8 @@ def get_user_by_telegram_id(telegram_id: int):
         .first()
     )
     return link.user if link else None
+
+
+def get_profile_text(user) -> str | None:
+    """Saved resume text of this user, or None."""
+    return Profile.objects.filter(user=user).values_list("resume_text", flat=True).first()

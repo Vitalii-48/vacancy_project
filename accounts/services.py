@@ -5,8 +5,10 @@ from datetime import timedelta
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
-from .exceptions import LinkError
-from .models import TelegramLink, TelegramLinkToken
+from .exceptions import LinkError, ProfileError
+from .models import Profile, TelegramLink, TelegramLinkToken
+from .text import PROFILE_MAX_LENGTH, clean_resume_text
+
 
 # How long a link is valid.
 TOKEN_LIFETIME = timedelta(minutes=15)
@@ -82,3 +84,19 @@ def unlink_telegram(user) -> None:
 
     # Old unused tokens must not work after unlinking.
     TelegramLinkToken.objects.filter(user=user, used_at__isnull=True).delete()
+
+
+def save_profile(user, text: str) -> None:
+    """Create or update the profile of this user. Always the cleaned text."""
+    cleaned = clean_resume_text(text)
+    if not cleaned:
+        raise ProfileError("Текст профілю порожній.")
+    if len(cleaned) > PROFILE_MAX_LENGTH:
+        raise ProfileError(f"Максимум {PROFILE_MAX_LENGTH} символів.")
+    # update_or_create is atomic: no duplicate rows on a double click.
+    Profile.objects.update_or_create(user=user, defaults={"resume_text": cleaned})
+
+
+def delete_profile(user) -> None:
+    """Delete the profile. Safe to call when there is none."""
+    Profile.objects.filter(user=user).delete()

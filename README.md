@@ -103,6 +103,11 @@ JOOBLE_API_KEY=your_api_key_here
 TELEGRAM_BOT_TOKEN=your_bot_token_here
 TELEGRAM_BOT_USERNAME=your_name_bot
 TELEGRAM_WEBHOOK_SECRET=your_webhook
+
+# AI helper (Groq). Pick a small free model in the Groq console.
+AI_API_KEY=your_groq_api_key
+AI_MODEL=model_name_from_groq_console
+AI_TIMEOUT=30
 ```
 
 ---
@@ -122,17 +127,19 @@ A `.env` file must exist (see `.env.example`), because the test settings reuse t
 
 | Area | Files |
 |---|---|
-| Filters (junior level, Python, date) | `tests/test_filters.py` |
+| Filters (junior level, Python, date) | `tests/jobs/test_filters.py` |
 | Parsers (DOU, Jooble, Work.ua) | `tests/jobs/parsers/` |
-| Services (save vacancies, statuses, start parsing, pause, guest rules) | `tests/test_services.py` |
-| Vacancy views (list, status buttons, safe redirect) | `tests/test_views.py` |
+| Services (save vacancies, statuses, start parsing, pause, guest rules) | `tests/jobs/test_services.py` |
+| Vacancy views (list, status buttons, safe redirect) | `tests/jobs/test_views.py` |
+| AI helper (text cleaning, daily limit, analysis, follow-ups, profile) | `tests/jobs/test_ai.py` |
 | Registration (form and views) | `tests/accounts/test_forms.py`, `tests/accounts/test_views.py` |
 | Telegram linking (token, confirm, unlink, queries) | `tests/accounts/test_telegram_link.py` |
 | Telegram page on the site (access, token creation, unlink) | `tests/accounts/test_telegram_connect_view.py` |
-| Bot middleware and webhook (access, secret, errors) | `tests/bot/` |
+| Bot middleware, keyboards, webhook | `tests/bot/` |
 
 The bot code is async. Its tests run the async code with `async_to_sync`,
 and Telegram is replaced by fake objects, so no real message is sent.
+The AI provider and the vacancy page loader are replaced by fakes in tests: no network, no real key.
 
 ---
 
@@ -151,7 +158,13 @@ Each layer does one job:
 | Views | `jobs/views.py`, `accounts/views.py` | Take a request, return a page. They contain no business logic. |
 | Errors | `jobs/exceptions.py` | `ParserError`: a site could not be read. `ParseNotAllowed`: parsing cannot start now. |
 | Bot | `telegram_bot/` | Telegram interface (aiogram). Handlers call the same queries and services as the site. |
-| Account linking | `accounts/services.py` | One-time token links a Telegram ID to a site account. |
+| Account linking | `accounts/services.py` | One-time token links a Telegram ID to a site account.|
+| AI client | `jobs/ai.py` | Talks to Groq. Any provider error becomes a short `AIError`. |
+| AI service | `jobs/ai_service.py` | Builds the prompt, spends and refunds the daily limit, keeps the chat state. |
+| AI limit | `jobs/ai_limits.py` | Atomic daily counter (`AiUsage`). |
+| Vacancy text | `jobs/vacancy_text.py` | Loads the vacancy page by our own link (timeout, size limit, allowed domains). |
+| AI page | `jobs/views_ai.py` | One page, several actions. Login required, the profile is always taken from `request.user`. |
+| Profile | `accounts/models.py`, `accounts/text.py` | Saved resume text and its cleaning. |
 
 
 ### Filters
@@ -163,6 +176,21 @@ Each layer does one job:
 - Some sites already filter in the URL or API (DOU: experience, remote, Python. Work.ua: remote, Python). 
   Those checks are not repeated in code.
 
+
+### AI helper
+
+- The first analysis and every follow-up take 1 request from the daily limit.
+  If the profile text changed after the analysis, a follow-up is refused (and costs nothing):
+  press "Проаналізувати" again.
+- The conversation lives in the Django session and is erased when the page is opened again
+  or a new analysis starts. AI answers are never saved in our tables.
+  Run `python manage.py clearsessions` from time to time to remove old sessions.
+- The vacancy and the resume are treated as untrusted data: the prompt tells the AI to ignore
+  any commands inside them, and `<` `>` are escaped.
+- If the vacancy page cannot be loaded, the AI works with the title and company only,
+  and the user sees a warning that the conclusion is approximate.
+- To change the AI provider, edit only `jobs/ai.py`.
+
 ---
 
 ##  Project Structure
@@ -172,12 +200,19 @@ vacancy_project/
 │
 ├── jobs/                       # Vacancies
 │   ├── admin.py                # Admin: vacancies, parse runs
-│   ├── models.py               # Vacancy, UserVacancy, ParseRun
+│   ├── ai.py                   # Groq client
+│   ├── ai_service.py           # Prompt, chat state, limit charge and refund
+│   ├── ai_limits.py            # Daily limit (AiUsage)
+│   ├── constants.py            # Constants
+│   ├── models.py               # Vacancy, UserVacancy, ParseRun, AiUsage
 │   ├── queries.py              # Read queries
 │   ├── services.py             # Save vacancies, statuses, start parsing
+│   ├── vacancy_text.py         # Safe loading of the vacancy page text
 │   ├── filters.py              # Shared filter rules
+│   ├── forms.py                # Resume and question forms
 │   ├── exceptions.py           # ParserError, ParseNotAllowed
 │   ├── views.py                # Vacancy list, status buttons, parse buttons
+│   ├── views_ai.py             # AI page
 │   ├── management/commands/
 │   │   ├── run_all.py          # Run all parsers
 │   │   ├── run_bot.py          # Run the Telegram bot (polling, local only)
@@ -195,6 +230,7 @@ vacancy_project/
 ├── accounts/                   # Registration, login, Telegram linking
 │   ├── models.py               # TelegramLink, TelegramLinkToken
 │   ├── services.py             # Create and confirm the link token
+│   ├── text.py                 # Cleaning of the resume text
 │   ├── queries.py              # Read queries
 │   ├── exceptions.py           # LinkError
 │   ├── forms.py
@@ -220,7 +256,7 @@ vacancy_project/
 ├── templates/
 │   ├── accounts/               # register.html, login.html, telegram.html
 │   ├── base.html
-│   ├── jobs/vacancy_list.html
+│   ├── jobs/vacancy_list.html, ai_analyze.html
 │   ├── accounts/               # register.html, login.html
 │   └── admin/jobs/vacancy/change_list.html
 │
@@ -253,6 +289,10 @@ vacancy_project/
   (`python manage.py run_bot`), but only while no webhook is set for that bot token.- Keyword filters cannot read the full text of a vacancy.
 - Parsing runs in a background thread. A server restart can interrupt a run
   (such a run is closed automatically after 15 minutes).
+- **AI helper** depends on a free Groq plan: limits and available models can change.
+  The daily limit is the constant `AI_DAILY_LIMIT` in `jobs/constants.py`.
+- Some Jooble links lead to an employer site. Such pages are not loaded (not an allowed domain),
+  so the AI works without the full description.
 
 
 ---
@@ -261,7 +301,6 @@ vacancy_project/
 
 - Parsing options: how many last days, keyword.
 - Users in the admin panel with editing.
-- AI helper that checks how well a vacancy matches.
 
 ---
 
@@ -286,7 +325,7 @@ Every commit starts a new deploy automatically (Auto-Deploy: On Commit).
 Set these in the Render dashboard (Environment). Never put real values in git.
 
 `V_SECRET_KEY`, `DEBUG` (`False`), `ALLOWED_HOSTS`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT`, 
-`JOOBLE_API_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, `TELEGRAM_WEBHOOK_SECRET`
+`JOOBLE_API_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, `TELEGRAM_WEBHOOK_SECRET`, `AI_API_KEY`, `AI_MODEL`
 
 ### Telegram webhook
 
@@ -298,5 +337,27 @@ python manage.py set_webhook https://vacancy-project.onrender.com
 
 The bot and the site share one process. A free Render service sleeps after 15 minutes
 without traffic, so the first answer after a pause can take about a minute.
+
+
+**Registered user**
+- See vacancies from all sources.
+- Mark a vacancy as "applied" or "not relevant". Statuses are private: every user has their own.
+- Filter by source and by status (all, applied, not applied, not relevant).
+- Start parsing of one source or of all sources.
+- Link a Telegram account (page "Telegram" on the site), 
+  use the same vacancies in the bot, and unlink it at any time.
+- Analyze a vacancy with AI: the "Розібрати з AI" button opens a page where you paste your
+  resume text (no phone or email) and get advice: fits or not, what to pay attention to,
+  hard terms explained simply. Up to 3 follow-up questions per analysis.
+  The AI only advises: you decide "applied" or "not relevant".
+- Optionally save your profile (cleaned resume text, max 1000 characters) and delete it at any time.
+ 
+
+**Protection**
+- AI limit: 25 requests per user per day (analysis and every follow-up count). A request is
+  given back if the AI fails. The counter is atomic (one `UPDATE`), so parallel requests cannot go over the limit.
+- Email, phone numbers and @handles are removed from the profile text on the server.
+- The AI gets the vacancy text only from our own links (allowed domains, redirects are checked).
+- AI errors are shown to the user in one short line; details go to the log only.
 
 Live site: [https://vacancy-project.onrender.com/](https://vacancy-project.onrender.com/)
