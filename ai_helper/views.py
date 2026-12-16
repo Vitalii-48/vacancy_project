@@ -9,12 +9,13 @@ from accounts.queries import get_profile_text
 from accounts.services import delete_profile, save_profile
 from accounts.text import clean_resume_text
 
-from .ai_limits import remaining_requests
-from .ai_service import follow_up, start_analysis
+from jobs.models import Vacancy
+
 from .constants import AI_MAX_FOLLOWUPS
 from .exceptions import AIChatError, AIError
 from .forms import QuestionForm, ResumeForm
-from .models import Vacancy
+from .limits import remaining_requests
+from .service import follow_up, start_analysis
 
 SESSION_KEY = "ai_chat"
 
@@ -37,7 +38,7 @@ def _get_chat(request, vacancy: Vacancy) -> dict | None:
 def _render(request, vacancy: Vacancy, form: ResumeForm):
     chat = _get_chat(request, vacancy)
     current = clean_resume_text(form["resume_text"].value() or "")
-    return render(request, "jobs/ai_analyze.html", {
+    return render(request, "ai_helper/analyze.html", {
         "vacancy": vacancy,
         "form": form,
         "question_form": QuestionForm(),

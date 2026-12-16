@@ -1,12 +1,13 @@
 import hashlib
 from contextlib import contextmanager
 
-from .ai import ask_ai
-from .ai_limits import refund_request, spend_request
+from jobs.models import Vacancy
+
+from .client import ask_ai
 from .constants import AI_MAX_FOLLOWUPS
 from .exceptions import AIChatError
-from .models import Vacancy
-from .vacancy_text import fetch_vacancy_text
+from .limits import refund_request, spend_request
+from .page_text import fetch_vacancy_text
 
 SYSTEM_PROMPT = (
     "You are a career advisor for junior developers. "

@@ -6,10 +6,10 @@ from django.urls import reverse
 
 from accounts.models import Profile
 from accounts.text import clean_resume_text
-from jobs import ai_service
-from jobs.ai_limits import refund_request, remaining_requests, spend_request
-from jobs.constants import AI_DAILY_LIMIT, AI_MAX_FOLLOWUPS
-from jobs.exceptions import AIError, AIQuotaExceeded
+from ai_helper import service as ai_service
+from ai_helper.constants import AI_DAILY_LIMIT, AI_MAX_FOLLOWUPS
+from ai_helper.exceptions import AIError, AIQuotaExceeded
+from ai_helper.limits import refund_request, remaining_requests, spend_request
 from jobs.models import Vacancy
 
 User = get_user_model()

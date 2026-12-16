@@ -31,6 +31,7 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "jobs",                 # vacancies app
     "accounts",             # registration, login, Telegram linking, profile
+    "ai_helper",
     "telegram_bot",         # Telegram integration
 ]
 

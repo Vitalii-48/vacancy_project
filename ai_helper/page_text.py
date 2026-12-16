@@ -4,7 +4,7 @@ from urllib.parse import urljoin, urlparse
 import requests
 from bs4 import BeautifulSoup
 
-from .constants import USER_AGENT
+from jobs.constants import USER_AGENT
 
 logger = logging.getLogger(__name__)
 
