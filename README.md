@@ -11,13 +11,14 @@ Sources: Jooble, Work.ua, DOU.ua. Robota.ua is disabled (see "Known limits").
 
 **Guest (no registration)**
 - Choose one source and see its vacancies.
-- Start parsing of that one source.
+- Start parsing of that one source. Only Jooble and DOU.ua can be updated.
 
 **Registered user**
 - See vacancies from all sources.
 - Mark a vacancy as "applied" or "not relevant". Statuses are private: every user has their own.
 - Filter by source and by status (all, applied, not applied, not relevant).
-- Start parsing of one source or of all sources.
+- Only Jooble and DOU.ua are updated via the website and the bot; 
+  Work.ua and Robota.ua are marked as "лише локально".
 - Link a Telegram account (page "Telegram" on the site), 
   use the same vacancies in the bot, and unlink it at any time.
 
@@ -68,10 +69,12 @@ python manage.py runserver
 ### 6. Run the scrapers from the command line (optional)
 
 ```bash
-python manage.py run_all
-```
+python manage.py run_web  # Jooble, DOU.ua (no browser needed)
+python manage.py run_all  # all four sources (needs Chrome: only on your own computer)
+``` 
 
 One broken source does not stop the others. Errors are written to the log.
+The result of each run is saved to ParseRun, so the site displays "Last Updated" even for local sources
 
 ### 7. Run the Telegram bot (optional)
 
@@ -207,6 +210,7 @@ vacancy_project/
 │   ├── models.py               # Vacancy, UserVacancy, ParseRun, AiUsage
 │   ├── queries.py              # Read queries
 │   ├── services.py             # Save vacancies, statuses, start parsing
+│   ├── source.py               # Source groups
 │   ├── vacancy_text.py         # Safe loading of the vacancy page text
 │   ├── filters.py              # Shared filter rules
 │   ├── forms.py                # Resume and question forms
@@ -214,10 +218,11 @@ vacancy_project/
 │   ├── views.py                # Vacancy list, status buttons, parse buttons
 │   ├── views_ai.py             # AI page
 │   ├── management/commands/
+│   │   ├── _runner.py          
 │   │   ├── run_all.py          # Run all parsers
 │   │   ├── run_bot.py          # Run the Telegram bot (polling, local only)
 │   │   ├── set_webhook.py      # Tell Telegram the webhook address
-│   │   └── run_robota.py       # Run the Robota.ua parser
+│   │   └── run_web.py       # Run the Robota.ua parser
 │   ├── migrations/             # Database migrations (keep them in git)
 │   └── parsers/
 │       ├── registry.py         # source -> parser
@@ -249,8 +254,10 @@ vacancy_project/
 │   ├── accounts/               # Registration, Telegram linking and page
 │   ├── bot/                    # Bot middleware, webhook
 │   ├── jobs/parsers/           # DOU, Jooble, Work.ua
+│   ├── test_commands.py
 │   ├── test_filters.py
 │   ├── test_services.py
+│   ├── test_sources.py
 │   └── test_views.py
 │
 ├── templates/
@@ -280,13 +287,11 @@ vacancy_project/
 
 ## Known limits
 
-- **Robota.ua is disabled.** It runs only by hand on a local machine (python manage.py run_robota),
-  because Cloudflare blocks it unreliably and Render has no browser.
-- **Indeed** has a parser file, but it is not connected.
-- **Work.ua needs Chrome.** It is usually not installed on Render, so there this parser reports an error
-  and the other sources still work.
+- **Work.ua** and **Robota.ua** require a full-fledged browser, so they do not work on Render. 
+  The owner updates them by running the `run_all` command from their own computer.
 - **Telegram bot** runs on Render through a webhook. Locally it can run with polling
-  (`python manage.py run_bot`), but only while no webhook is set for that bot token.- Keyword filters cannot read the full text of a vacancy.
+  (`python manage.py run_bot`), but only while no webhook is set for that bot token.
+- Keyword filters cannot read the full text of a vacancy.
 - Parsing runs in a background thread. A server restart can interrupt a run
   (such a run is closed automatically after 15 minutes).
 - **AI helper** depends on a free Groq plan: limits and available models can change.

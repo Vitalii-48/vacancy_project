@@ -182,7 +182,7 @@ class TestExecuteRun:
         def fake_parser(days):
             return PARSED_ITEMS
 
-        monkeypatch.setitem(services.PARSERS, DOU, fake_parser)
+        monkeypatch.setitem(services.ALL_PARSERS, DOU, fake_parser)
         run = ParseRun.objects.create(source=DOU)
 
         _execute_run(run.pk)
@@ -197,7 +197,7 @@ class TestExecuteRun:
         def fake_parser(days):
             raise ParserError("test error")
 
-        monkeypatch.setitem(services.PARSERS, DOU, fake_parser)
+        monkeypatch.setitem(services.ALL_PARSERS, DOU, fake_parser)
         run = ParseRun.objects.create(source=DOU)
         _execute_run(run.pk)
         run = ParseRun.objects.get(pk=run.pk)
@@ -211,7 +211,7 @@ class TestExecuteRun:
         def fake_parser(days):
             raise ValueError("secret technical details")
 
-        monkeypatch.setitem(services.PARSERS, DOU, fake_parser)
+        monkeypatch.setitem(services.ALL_PARSERS, DOU, fake_parser)
         run = ParseRun.objects.create(source=DOU)
 
         _execute_run(run.pk)
@@ -231,14 +231,17 @@ class TestStartParseAll:
         started, skipped = start_parse_all(user=user)
 
         assert "DOU.ua" in skipped[0]
-        assert "DOU.ua" not in started
-        assert len(started) == 2
+        assert started == ["Jooble"]
+
+    def test_start_parse_rejects_local_source(self):
+        with pytest.raises(ParseNotAllowed, match="локально"):
+            start_parse(None, Vacancy.Source.WORK.value)
 
 
 class TestDeleteVacancies:
     @pytest.mark.django_db
     def test_execute_run_calls_cleanup(self, monkeypatch):
-        monkeypatch.setitem(services.PARSERS, DOU, lambda days: [])
+        monkeypatch.setitem(services.ALL_PARSERS, DOU, lambda days: [])
         cleanup = Mock(return_value=0)
         monkeypatch.setattr(services, "cleanup_quietly", cleanup)
         run = ParseRun.objects.create(source=DOU)
@@ -246,3 +249,40 @@ class TestDeleteVacancies:
         _execute_run(run.pk)
 
         cleanup.assert_called_once()
+
+
+class TestRunNow:
+    @pytest.mark.django_db
+    def test_saves_a_successful_run(self, monkeypatch):
+        monkeypatch.setitem(services.ALL_PARSERS, DOU, lambda days: PARSED_ITEMS)
+
+        run = services.run_now(DOU)
+
+        assert run.status == ParseRun.Status.SUCCESS
+        assert run.new_count == 2
+
+    @pytest.mark.django_db
+    def test_works_for_a_local_source(self, monkeypatch):
+        work = Vacancy.Source.WORK.value
+        monkeypatch.setitem(services.ALL_PARSERS, work, lambda days: [])
+
+        run = services.run_now(work)
+
+        assert run.source == work
+        assert run.status == ParseRun.Status.SUCCESS
+
+    @pytest.mark.django_db
+    def test_parser_error_is_saved_not_raised(self, monkeypatch):
+        def broken(days):
+            raise ParserError("test error")
+
+        monkeypatch.setitem(services.ALL_PARSERS, DOU, broken)
+
+        run = services.run_now(DOU)
+
+        assert run.status == ParseRun.Status.FAILED
+        assert run.error == "test error"
+
+    def test_rejects_unknown_source(self):
+        with pytest.raises(ParseNotAllowed):
+            services.run_now("unknown")

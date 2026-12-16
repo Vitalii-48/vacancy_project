@@ -2,6 +2,7 @@ from django.core.paginator import Paginator
 from django.db.models import Exists, OuterRef
 
 from .models import UserVacancy, Vacancy, ParseRun
+from .sources import ALL_SOURCES, LOCAL_ONLY_NOTE, LOCAL_SOURCES
 
 # Allowed values of the status filter.
 VALID_STATUSES = {"all", "applied", "unapplied", "irrelevant"}
@@ -34,11 +35,15 @@ def get_vacancies(user=None, source: str | None = None, status: str = "all"):
 
 
 def get_available_sources() -> list[tuple[str, str]]:
-    """Sources that really have vacancies: [(value, label), ...]."""
-    # order_by is required, otherwise distinct() does not remove duplicates.
-    values = Vacancy.objects.order_by("source").values_list("source", flat=True).distinct()
+    """ALL sources, web ones first: [(value, label), ...].
+
+    Local sources are always listed (you can view them), with a note in the label.
+    """
     labels = dict(Vacancy.Source.choices)
-    return [(value, labels.get(value, str(value))) for value in values]
+    return [
+        (value, f"{labels[value]} · {LOCAL_ONLY_NOTE}" if value in LOCAL_SOURCES else labels[value])
+        for value in ALL_SOURCES
+    ]
 
 
 def get_last_run(source: str):

@@ -19,7 +19,9 @@ COMMANDS = [
 # Text of the /about command.
 ABOUT_TEXT = (
     "Цей бот збирає вакансії Junior Python Developer (віддалена робота) "
-    "з Jooble, Work.ua та DOU.ua. Він працює разом із сайтом.\n\n"
+    "з Jooble, DOU.ua, Work.ua та Robota.ua. Він працює разом із сайтом.\n"
+    "Оновлювати з бота можна Jooble і DOU.ua, а Work.ua і Robota.ua "
+    "оновлюються лише локально.\n\n"
     "Як почати:\n"
     "1. Увійдіть на сайті та відкрийте сторінку «Telegram».\n"
     "2. Натисніть «Підключити Telegram» і відкрийте посилання.\n"

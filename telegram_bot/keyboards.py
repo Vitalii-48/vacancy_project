@@ -1,5 +1,7 @@
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
+from jobs.sources import LOCAL_SOURCES, WEB_SOURCES, sources_label
+
 from .callbacks import ActionCb, ListCb, MenuCb, RunCb, VacancyCb
 from .constants import STATUS_FILTERS
 
@@ -12,20 +14,28 @@ def sources_keyboard(sources) -> InlineKeyboardMarkup:
             callback_data=ListCb(source="all", page=1).pack(),
         ),
         InlineKeyboardButton(
-            text="🔄 Оновити всі джерела",
+            text="🔄 Оновити джерела",
             callback_data=RunCb(source="all").pack(),
         ),
     ]]
     for value, label in sources:
+        if value in LOCAL_SOURCES:
+            # The same callback: the handler answers with "only local" in a popup.
+            second = InlineKeyboardButton(
+                text="ℹ Лише локально",
+                callback_data=RunCb(source=value).pack(),
+            )
+        else:
+            second = InlineKeyboardButton(
+                text=f"🔄 Оновити {label}",
+                callback_data=RunCb(source=value).pack(),
+            )
         rows.append([
             InlineKeyboardButton(
                 text=label,
                 callback_data=ListCb(source=value, page=1).pack(),
             ),
-            InlineKeyboardButton(
-                text=f"🔄 Оновити {label}",
-                callback_data=RunCb(source=value).pack(),
-            ),
+            second,
         ])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 

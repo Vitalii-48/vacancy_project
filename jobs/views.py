@@ -10,6 +10,7 @@ from .exceptions import ParseNotAllowed
 from .models import Vacancy
 from .queries import VALID_STATUSES, get_available_sources, get_last_run, get_vacancies
 from .services import DEFAULT_PERIOD, PERIODS, STATUS_FIELDS, set_vacancy_status, start_parse, start_parse_all
+from .sources import LOCAL_SOURCES, WEB_SOURCES, sources_label
 
 
 def vacancy_list(request):
@@ -41,6 +42,9 @@ def vacancy_list(request):
         "last_run": get_last_run(source) if source else None,
         "period_choices": [(key, label) for key, (label, _) in PERIODS.items()],
         "default_period": DEFAULT_PERIOD,
+        "is_local_source": source in LOCAL_SOURCES,
+        "web_label": sources_label(WEB_SOURCES),
+        "local_label": sources_label(LOCAL_SOURCES),
     })
 
 

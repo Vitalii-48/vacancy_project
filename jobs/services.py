@@ -1,6 +1,6 @@
 import logging
 import threading
-from datetime import timedelta
+from datetime import timedelta, datetime
 
 from django.db import IntegrityError, connection, transaction
 from django.utils import timezone
@@ -8,7 +8,8 @@ from django.utils import timezone
 from .constants import  CLEANUP_DAYS, DEFAULT_DAYS
 from .exceptions import ParseNotAllowed, ParserError
 from .models import ParseRun, UserVacancy, Vacancy
-from .parsers.registry import PARSERS
+from .parsers.registry import ALL_PARSERS, WEB_PARSERS
+from .sources import LOCAL_SOURCES
 
 logger = logging.getLogger(__name__)
 
@@ -74,21 +75,7 @@ def set_vacancy_status(user, vacancy: Vacancy, action: str) -> None:
     )
 
 
-def start_parse(user, source: str, days: int = DEFAULT_DAYS) -> ParseRun:
-    """Start parsing ONE source in a background thread."""
-    # Accept only known sources.
-    if source not in PARSERS:
-        raise ParseNotAllowed("Невідоме джерело.")
-
-    # Only logged-in users may change the period; guests always get the default.
-    is_logged_in = user is not None and user.is_authenticated
-    if not is_logged_in:
-        days = DEFAULT_DAYS
-
-    # Never trust the form: accept only the known periods.
-    if days not in ALLOWED_DAYS:
-        raise ParseNotAllowed("Невірний період.")
-
+def _close_stuck_runs(source: str) -> None:
     now = timezone.now()
 
     # Close stalled parse runs: a "running" row older than the limit is dead.
@@ -100,7 +87,30 @@ def start_parse(user, source: str, days: int = DEFAULT_DAYS) -> ParseRun:
     if closed:
         logger.warning("Closed stuck run(s) of %s", source)
 
+
+def start_parse(user, source: str, days: int = DEFAULT_DAYS) -> ParseRun:
+    """Start parsing ONE source in a background thread."""
+    # Local sources need a browser: the server never starts them.
+    if source in LOCAL_SOURCES:
+        raise ParseNotAllowed("Це джерело оновлюється лише локально.")
+
+    # Accept only known sources.
+    if source not in WEB_PARSERS:
+        raise ParseNotAllowed("Невідоме джерело.")
+
+    # Only logged-in users may change the period; guests always get the default.
+    is_logged_in = user is not None and user.is_authenticated
+    if not is_logged_in:
+        days = DEFAULT_DAYS
+
+    # Never trust the form: accept only the known periods.
+    if days not in ALLOWED_DAYS:
+        raise ParseNotAllowed("Невірний період.")
+
+    _close_stuck_runs(source)
+
     # The last run of this source must be old enough.
+    now = timezone.now()
     last = ParseRun.objects.filter(source=source).first()
     if last and last.created_at > now - PARSE_TIMEOUT:
         seconds = (last.created_at + PARSE_TIMEOUT - now).total_seconds()
@@ -120,11 +130,31 @@ def start_parse(user, source: str, days: int = DEFAULT_DAYS) -> ParseRun:
     return run
 
 
+def run_now(source: str, days: int = DEFAULT_DAYS) -> ParseRun:
+    """Run ONE parser (web or local) right now, in this process.
+
+    For the management commands. The run is saved in ParseRun, so the site
+    shows "last update" for local sources too. No cooldown: the owner starts it.
+    """
+    if source not in ALL_PARSERS:
+        raise ParseNotAllowed("Невідоме джерело.")
+
+    _close_stuck_runs(source)
+    try:
+        with transaction.atomic():
+            run = ParseRun.objects.create(source=source, days=days)
+    except IntegrityError:
+        raise ParseNotAllowed("Це джерело вже обробляється.") from None
+
+    _execute_run(run.pk)  # never raises: the result is saved in the run
+    return ParseRun.objects.get(pk=run.pk)
+
+
 def _execute_run(run_id: int) -> None:
     """Run the parser and save the result. Works in a background thread."""
     run = ParseRun.objects.get(pk=run_id)
     try:
-        items = PARSERS[run.source](days=run.days)
+        items = ALL_PARSERS[run.source](days=run.days)
         run.new_count = ingest_vacancies(run.source, items)
         run.status = ParseRun.Status.SUCCESS
     except ParserError as e:
@@ -149,7 +179,7 @@ def _execute_run(run_id: int) -> None:
 def start_parse_all(user, days: int = DEFAULT_DAYS) -> tuple[list[str], list[str]]:
     """Start every source. Return (started labels, skipped messages)."""
     started, skipped = [], []
-    for source in PARSERS:
+    for source in WEB_PARSERS:
         label = Vacancy.Source(source).label
         try:
             start_parse(user, source, days)

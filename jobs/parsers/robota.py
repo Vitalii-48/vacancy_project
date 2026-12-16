@@ -3,7 +3,7 @@ from playwright.sync_api import sync_playwright, Browser, BrowserContext, Locato
 from playwright_stealth import Stealth
 from urllib.parse import urljoin, urlparse
 
-from jobs.constants import USER_AGENT
+from jobs.constants import DEFAULT_DAYS, USER_AGENT
 from jobs.exceptions import ParserError
 from jobs.filters import is_junior_level, is_recent
 
@@ -49,7 +49,7 @@ def _text(card: Locator, selector: str) -> str:
     return found.first.inner_text().strip()
 
 
-def fetch_robota() -> list[dict]:
+def fetch_robota(days = DEFAULT_DAYS) -> list[dict]:
     """Return a list of good vacancies from Robota.ua."""
     results = []
 
@@ -81,7 +81,7 @@ def fetch_robota() -> list[dict]:
                 published = dateparser.parse(date_text, languages=["uk"])
                 if published is None:  # dateparser did not understand the text
                     continue
-                if not is_recent(published):
+                if not is_recent(published, days):
                     continue
 
                 if not is_junior_level(title):

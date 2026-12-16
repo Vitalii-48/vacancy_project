@@ -144,6 +144,37 @@ def test_set_status_blocks_external_next(client, user, vacancy):
     assert response.status_code == 302
     assert response["Location"] == reverse("home")
 
+@pytest.mark.django_db
+def test_all_sources_are_listed_and_local_ones_are_marked(client, user):
+    client.force_login(user)
+
+    response = client.get(reverse("home"))
+
+    labels = dict(response.context["sources"])
+    assert len(labels) == 4
+    assert "лише локально" in labels["Work.ua"]
+
+
+@pytest.mark.django_db
+def test_local_source_page_has_no_update_button(client, user):
+    client.force_login(user)
+
+    response = client.get(reverse("home"), {"source": "Work.ua"})
+
+    content = response.content.decode()
+    assert response.context["is_local_source"] is True
+    assert "лише локально" in content
+    assert '<input type="hidden" name="source" value="Work.ua">' not in content
+
+
+@pytest.mark.django_db
+def test_server_refuses_to_parse_a_local_source(client):
+    from jobs.models import ParseRun
+
+    response = client.post(reverse("run_parse"), {"source": "Work.ua"})
+
+    assert response.status_code == 302
+    assert ParseRun.objects.count() == 0
 
 
 
