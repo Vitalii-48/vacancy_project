@@ -101,7 +101,7 @@ def _card_text(v) -> str:
         f"🏢 {v.company}\n"
         f"🏠 {v.location}\n"
         f"🌐 {v.get_source_display()}\n"
-        f"📅 {v.created_at:%d.%m.%Y}\n"
+        f"📅 {v.shown_date:%d.%m.%Y}{' (дата додавання)' if v.date_is_estimated else ''}\n"
         f"🏷️ Статус: {status}"
     )
 

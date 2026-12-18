@@ -1,22 +1,51 @@
+from datetime import timedelta
+
 from django.core.paginator import Paginator
 from django.db.models import Exists, OuterRef
+from django.db.models.functions import Coalesce, TruncDate
+from django.utils import timezone
 
-from .models import UserVacancy, Vacancy, ParseRun
-from .sources import ALL_SOURCES, LOCAL_ONLY_NOTE, LOCAL_SOURCES
+from jobs.models import Vacancy, UserVacancy, ParseRun
+from jobs.sources import LOCAL_ONLY_NOTE, LOCAL_SOURCES, ALL_SOURCES
 
 # Allowed values of the status filter.
 VALID_STATUSES = {"all", "applied", "unapplied", "irrelevant"}
 
 
-def get_vacancies(user=None, source: str | None = None, status: str = "all"):
-    """Vacancies, newest first. A logged-in user can filter by status."""
-    qs = Vacancy.objects.all()
+# Period filter of the list: key -> (label for people, days back).
+# "Today and yesterday" is 1 day back.
+PERIODS = {
+    "two_days": ("Сьогодні і вчора", 1),
+    "week": ("7 днів", 7),
+    "two_weeks": ("14 днів", 14),
+    "month": ("30 днів", 30),
+}
+DEFAULT_PERIOD = "week"
+
+
+def _within_days(qs, days: int | None):
+    """Keep vacancies of the last `days` days (by the date people see)."""
+    if days is None:
+        return qs
+    cutoff = timezone.localdate() - timedelta(days=days)
+    return qs.filter(list_date__gte=cutoff)
+
+
+def get_vacancies(user=None, source: str | None = None, status: str = "all", days: int | None = None):
+    """Vacancies, newest first. A logged-in user can filter by status.
+
+    The date is the publication date, or the date we saved the vacancy if it is unknown.
+    """
+    qs = Vacancy.objects.annotate(
+        list_date=Coalesce("published_on", TruncDate("created_at"))
+    )
     if source:
         qs = qs.filter(source=source)
+    qs = qs.order_by("-list_date", "-created_at")
 
     # A guest has no statuses, so no status filter.
     if user is None or not user.is_authenticated:
-        return qs
+        return _within_days(qs, days)
 
     states = UserVacancy.objects.filter(user=user, vacancy=OuterRef("pk"))
     qs = qs.annotate(
@@ -25,7 +54,10 @@ def get_vacancies(user=None, source: str | None = None, status: str = "all"):
     )
 
     if status == "applied":
+        # No period here: a vacancy I applied to must not disappear from the list.
         return qs.filter(user_applied=True)
+
+    qs = _within_days(qs, days)
     if status == "unapplied":
         return qs.filter(user_applied=False, user_irrelevant=False)
     if status == "irrelevant":

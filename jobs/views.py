@@ -8,8 +8,15 @@ from django.views.decorators.http import require_POST
 
 from .exceptions import ParseNotAllowed
 from .models import Vacancy
-from .queries import VALID_STATUSES, get_available_sources, get_last_run, get_vacancies
-from .services import DEFAULT_PERIOD, PERIODS, STATUS_FIELDS, set_vacancy_status, start_parse, start_parse_all
+from .queries import (
+    DEFAULT_PERIOD,
+    PERIODS,
+    VALID_STATUSES,
+    get_available_sources,
+    get_last_run,
+    get_vacancies,
+)
+from .services import STATUS_FIELDS, set_vacancy_status, start_parse, start_parse_all
 from .sources import LOCAL_SOURCES, WEB_SOURCES, sources_label
 
 
@@ -27,26 +34,31 @@ def vacancy_list(request):
     if status not in VALID_STATUSES:
         status = "all"
 
+    period = request.GET.get("period", DEFAULT_PERIOD)
+    if period not in PERIODS:
+        period = DEFAULT_PERIOD
+
     # A guest always sees exactly one source.
     if not request.user.is_authenticated and not source and sources:
         source = sources[0][0]
 
-    paginator = Paginator(get_vacancies(request.user, source or None, status), 20)
-    page_obj = paginator.get_page(request.GET.get("page"))
+    vacancies = get_vacancies(request.user, source or None, status, PERIODS[period][1])
+    page_obj = Paginator(vacancies, 20).get_page(request.GET.get("page"))
 
     return render(request, "jobs/vacancy_list.html", {
         "page_obj": page_obj,
+        "has_estimated_dates": any(v.date_is_estimated for v in page_obj),
         "sources": sources,
         "source": source,
+        "source_label": Vacancy.Source(source).label if source else "",
         "status": status,
-        "last_run": get_last_run(source) if source else None,
+        "period": period,
         "period_choices": [(key, label) for key, (label, _) in PERIODS.items()],
-        "default_period": DEFAULT_PERIOD,
+        "last_run": get_last_run(source) if source else None,
         "is_local_source": source in LOCAL_SOURCES,
         "web_label": sources_label(WEB_SOURCES),
         "local_label": sources_label(LOCAL_SOURCES),
     })
-
 
 @login_required
 @require_POST
@@ -68,14 +80,6 @@ def set_status(request, vacancy_id):
     ):
         next_url = "home"
     return redirect(next_url)
-
-
-def _read_days(request) -> int:
-    """Turn the chosen period key from the form into a number of days."""
-    key = request.POST.get("period", DEFAULT_PERIOD)
-    if key not in PERIODS:
-        raise ParseNotAllowed("Невідомий період.")
-    return PERIODS[key][1]
 
 
 @require_POST

@@ -80,6 +80,7 @@ def fetch_joobl(
                 "link": link,
                 "company": job.get(API_COMPANY_KEY) or "Невідомо",
                 "location": "Віддалено",
+                "published_on": published.date(),
             }
         )
 

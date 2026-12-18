@@ -1,3 +1,4 @@
+from datetime import timedelta
 from unittest.mock import Mock
 from urllib import request
 
@@ -6,19 +7,23 @@ import pytest
 from django.contrib.auth import get_user_model
 from django.http import HttpResponseBadRequest
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from django.urls import reverse
 
 from jobs.exceptions import ParseNotAllowed
-from  jobs.models import Vacancy, UserVacancy
-from jobs.services import DEFAULT_PERIOD, PERIODS
-from jobs.views import _read_days, set_status
+from jobs.models import Vacancy, UserVacancy
+from jobs.services import set_vacancy_status
+from jobs.views import set_status
 
 User = get_user_model()
+
+DOU = Vacancy.Source.DOU.value
 
 # Names of the actions that set_vacancy_status accepts.
 APPLIED = "applied"
 IRRELEVANT = "irrelevant"
 RESET = "reset"
+
 
 @pytest.fixture()
 def user():
@@ -65,24 +70,6 @@ def test_verification_of_valid_status(client, user):
     response = client.get(reverse("home"), {"status": "invalid_status"})
 
     assert response.context["status"] == "all"
-
-
-def test_period_verification():
-    request = Mock()
-    request.POST = {"period": "week"}
-    assert _read_days(request) == 7
-
-def test_period_default():
-    request = Mock()
-    request.POST = {}
-    assert _read_days(request) == PERIODS[DEFAULT_PERIOD][1]
-
-def test_period_invalid():
-    request = Mock()
-    request.POST = {"period": "test"}
-
-    with pytest.raises(ParseNotAllowed):
-        _read_days(request)
 
 
 # set_status    ===============
@@ -175,6 +162,101 @@ def test_server_refuses_to_parse_a_local_source(client):
 
     assert response.status_code == 302
     assert ParseRun.objects.count() == 0
+
+
+def make_vacancy(link, *, published_days_ago=None, saved_days_ago=0):
+    """A vacancy with a known (or unknown) publication date and a chosen save date."""
+    published_on = None
+    if published_days_ago is not None:
+        published_on = timezone.localdate() - timedelta(days=published_days_ago)
+    vacancy = Vacancy.objects.create(
+        title="Junior Python Developer", company="Co", link=link,
+        source=DOU, published_on=published_on,
+    )
+    # created_at is set automatically, so move it with an update.
+    Vacancy.objects.filter(pk=vacancy.pk).update(
+        created_at=timezone.now() - timedelta(days=saved_days_ago)
+    )
+    return vacancy
+
+
+def listed_links(client, **params):
+    response = client.get(reverse("home"), {"source": DOU, **params})
+    return {v.link for v in response.context["page_obj"]}
+
+
+@pytest.mark.django_db
+def test_period_filter_uses_publication_date(client):
+    make_vacancy("https://a.test/1", published_days_ago=2)
+    make_vacancy("https://a.test/2", published_days_ago=10)
+    make_vacancy("https://a.test/3", published_days_ago=40)
+
+    assert listed_links(client, period="week") == {"https://a.test/1"}
+    assert listed_links(client, period="two_weeks") == {"https://a.test/1", "https://a.test/2"}
+    assert listed_links(client, period="month") == {"https://a.test/1", "https://a.test/2"}
+
+
+@pytest.mark.django_db
+def test_today_and_yesterday_period(client):
+    make_vacancy("https://a.test/1", published_days_ago=1)
+    make_vacancy("https://a.test/2", published_days_ago=2)
+
+    assert listed_links(client, period="two_days") == {"https://a.test/1"}
+
+
+@pytest.mark.django_db
+def test_unknown_date_falls_back_to_saved_date(client):
+    make_vacancy("https://a.test/1", saved_days_ago=2)
+    make_vacancy("https://a.test/2", saved_days_ago=20)
+
+    assert listed_links(client, period="week") == {"https://a.test/1"}
+    assert listed_links(client, period="month") == {"https://a.test/1", "https://a.test/2"}
+
+
+@pytest.mark.django_db
+def test_invalid_period_gives_default(client):
+    response = client.get(reverse("home"), {"source": DOU, "period": "bad"})
+
+    assert response.context["period"] == "week"
+
+
+@pytest.mark.django_db
+def test_applied_status_ignores_period(client, user):
+    old = make_vacancy("https://a.test/1", published_days_ago=40)
+    set_vacancy_status(user, old, "applied")
+    client.force_login(user)
+
+    response = client.get(reverse("home"), {"source": DOU, "status": "applied", "period": "week"})
+
+    assert [v.link for v in response.context["page_obj"]] == ["https://a.test/1"]
+
+
+@pytest.mark.django_db
+def test_estimated_date_is_marked_with_a_footnote(client):
+    make_vacancy("https://a.test/1", saved_days_ago=1)
+
+    content = client.get(reverse("home"), {"source": DOU}).content.decode()
+
+    assert "дата додавання в базу" in content
+
+
+@pytest.mark.django_db
+def test_known_date_has_no_footnote(client):
+    make_vacancy("https://a.test/1", published_days_ago=1)
+
+    content = client.get(reverse("home"), {"source": DOU}).content.decode()
+
+    assert "дата додавання в базу" not in content
+
+
+@pytest.mark.django_db
+def test_period_is_kept_in_pagination_links(client):
+    for number in range(21):
+        make_vacancy(f"https://a.test/{number}", published_days_ago=1)
+
+    content = client.get(reverse("home"), {"source": DOU, "period": "month"}).content.decode()
+
+    assert "period=month&page=2" in content
 
 
 

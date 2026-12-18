@@ -1,5 +1,8 @@
 from django.conf import settings
 from django.db import models
+from django.utils import timezone
+
+from .constants import DEFAULT_DAYS
 
 
 class Vacancy(models.Model):
@@ -15,8 +18,9 @@ class Vacancy(models.Model):
     title = models.CharField(max_length=255)
     company = models.CharField(max_length=255)
     location = models.CharField(max_length=255, default="Remote")
-    # Link is unique, so the same vacancy is never saved twice.
     link = models.URLField(max_length=500, unique=True)
+    # Publication date from the source. Empty when the parser did not find it.
+    published_on = models.DateField(null=True, blank=True)
     source = models.CharField(max_length=50, choices=Source)
     created_at = models.DateTimeField(auto_now_add=True)  # when we saved it
 
@@ -24,6 +28,16 @@ class Vacancy(models.Model):
         ordering = ["-created_at"]  # newest vacancies first
         # Index makes search by source and date fast.
         indexes = [models.Index(fields=["source", "-created_at"])]
+
+    @property
+    def shown_date(self):
+        """Date for people: the publication date, or the date we saved the vacancy."""
+        return self.published_on or timezone.localdate(self.created_at)
+
+    @property
+    def date_is_estimated(self) -> bool:
+        """True when shown_date is the date of our database, not of the publication."""
+        return self.published_on is None
 
     def __str__(self):
         return f"{self.title} @ {self.company}"
@@ -82,7 +96,7 @@ class ParseRun(models.Model):
     status = models.CharField(
         max_length=10, choices=Status, default=Status.RUNNING
     )
-    days = models.PositiveSmallIntegerField(default=7)  # how many last days
+    days = models.PositiveSmallIntegerField(default=DEFAULT_DAYS)  # how many last days
     keyword = models.CharField(max_length=50, blank=True)
     new_count = models.PositiveIntegerField(default=0)  # new vacancies saved
     # Short and safe text. Never put a technical error here.

@@ -88,6 +88,7 @@ def fetch_work(days: int = DEFAULT_DAYS) -> list[dict]:
                 "link": link,
                 "company": company,
                 "location": "Дистанційно",
+                "published_on": published.date(),
             }
         )
 

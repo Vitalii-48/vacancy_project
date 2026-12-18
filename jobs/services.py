@@ -23,19 +23,6 @@ STATUS_FIELDS = {
 # Ttime for parser to work.
 PARSE_TIMEOUT = timedelta(minutes=5)
 
-# Period choices: key -> (label shown to the user, number of days back).
-# Only these values are accepted, so nothing else can come from the form.
-PERIODS = {
-    "two_days": ("Сьогодні і вчора", 1),
-    "week": ("7 днів", 7),
-    "two_weeks": ("14 днів", 14),
-    "month": ("Місяць (30 днів)", 30),
-}
-DEFAULT_PERIOD = next(
-    key for key, (_, period_days) in PERIODS.items() if period_days == DEFAULT_DAYS
-)
-ALLOWED_DAYS = {period_days for _, period_days in PERIODS.values()}
-
 
 @transaction.atomic
 def ingest_vacancies(source: str, items: list[dict]) -> int:
@@ -54,12 +41,20 @@ def ingest_vacancies(source: str, items: list[dict]) -> int:
             title=item["title"][:255],
             company=item["company"][:255],
             location=item.get("location", "Remote")[:255],
+            published_on=item.get("published_on"),
         )
         for link, item in unique.items()
         if link not in existing
     ]
     # One query for all new vacancies; ignore_conflicts skips duplicates.
     Vacancy.objects.bulk_create(new, ignore_conflicts=True)
+
+    # Saved vacancies without a publication date get it when a parser finds one.
+    to_fill = list(Vacancy.objects.filter(link__in=existing, published_on__isnull=True))
+    for vacancy in to_fill:
+        vacancy.published_on = unique[vacancy.link].get("published_on")
+    Vacancy.objects.bulk_update([v for v in to_fill if v.published_on], ["published_on"])
+
     logger.info("Source %s: received %d, new %d", source, len(unique), len(new))
     return len(new)
 
@@ -88,24 +83,14 @@ def _close_stuck_runs(source: str) -> None:
         logger.warning("Closed stuck run(s) of %s", source)
 
 
-def start_parse(user, source: str, days: int = DEFAULT_DAYS) -> ParseRun:
-    """Start parsing ONE source in a background thread."""
+def start_parse(user, source: str) -> ParseRun:
+    """Start parsing ONE web source in a background thread. Always the maximum period."""
     # Local sources need a browser: the server never starts them.
     if source in LOCAL_SOURCES:
         raise ParseNotAllowed("Це джерело оновлюється лише локально.")
-
     # Accept only known sources.
     if source not in WEB_PARSERS:
         raise ParseNotAllowed("Невідоме джерело.")
-
-    # Only logged-in users may change the period; guests always get the default.
-    is_logged_in = user is not None and user.is_authenticated
-    if not is_logged_in:
-        days = DEFAULT_DAYS
-
-    # Never trust the form: accept only the known periods.
-    if days not in ALLOWED_DAYS:
-        raise ParseNotAllowed("Невірний період.")
 
     _close_stuck_runs(source)
 
@@ -119,10 +104,11 @@ def start_parse(user, source: str, days: int = DEFAULT_DAYS) -> ParseRun:
         )
 
     # The database allows only one "running" row per source (see the constraint).
+    is_logged_in = user is not None and user.is_authenticated
     started_by = user if is_logged_in else None
     try:
         with transaction.atomic():
-            run = ParseRun.objects.create(source=source, started_by=started_by, days=days)
+            run = ParseRun.objects.create(source=source, started_by=started_by, days=DEFAULT_DAYS)
     except IntegrityError:
         raise ParseNotAllowed("Це джерело вже обробляється.") from None
 
@@ -130,7 +116,7 @@ def start_parse(user, source: str, days: int = DEFAULT_DAYS) -> ParseRun:
     return run
 
 
-def run_now(source: str, days: int = DEFAULT_DAYS) -> ParseRun:
+def run_now(source: str) -> ParseRun:
     """Run ONE parser (web or local) right now, in this process.
 
     For the management commands. The run is saved in ParseRun, so the site
@@ -142,7 +128,7 @@ def run_now(source: str, days: int = DEFAULT_DAYS) -> ParseRun:
     _close_stuck_runs(source)
     try:
         with transaction.atomic():
-            run = ParseRun.objects.create(source=source, days=days)
+            run = ParseRun.objects.create(source=source)
     except IntegrityError:
         raise ParseNotAllowed("Це джерело вже обробляється.") from None
 
@@ -176,13 +162,13 @@ def _execute_run(run_id: int) -> None:
         connection.close()
 
 
-def start_parse_all(user, days: int = DEFAULT_DAYS) -> tuple[list[str], list[str]]:
+def start_parse_all(user) -> tuple[list[str], list[str]]:
     """Start every source. Return (started labels, skipped messages)."""
     started, skipped = [], []
     for source in WEB_PARSERS:
         label = Vacancy.Source(source).label
         try:
-            start_parse(user, source, days)
+            start_parse(user, source)
         except ParseNotAllowed as e:
             # One source on cooldown must not block the others.
             skipped.append(f"{label}: {e}")
@@ -193,8 +179,8 @@ def start_parse_all(user, days: int = DEFAULT_DAYS) -> tuple[list[str], list[str
 
 def delete_old_vacancies(days: int = CLEANUP_DAYS) -> int:
     """Delete old vacancies that no user applied to. Return how many."""
-    if days <= max(ALLOWED_DAYS):
-        raise ValueError(f"days must be greater than {max(ALLOWED_DAYS)}")
+    if days <= max(DEFAULT_DAYS):
+        raise ValueError(f"days must be greater than {max(DEFAULT_DAYS)}")
 
     cutoff = timezone.now() - timedelta(days=days)
     _, details = (

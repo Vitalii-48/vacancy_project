@@ -20,7 +20,7 @@ Live site: [https://vacancy-project.onrender.com/](https://vacancy-project.onren
 - See vacancies from all sources.
 - Mark a vacancy as "applied" or "not relevant". Statuses are private: every user has their own.
 - Filter by source and by status (all, applied, not applied, not relevant).
-- Choose the period for parsing (today and yesterday, 7, 14 or 30 days).
+- The "Period" filter (today and yesterday, 7, 14, 30 days) applies to the list; data collection by parsers always covers 30 days.
 - Start parsing of one web source or of all web sources.
 - Link a Telegram account (page "Telegram" on the site), use the same vacancies in the bot,
   and unlink it at any time.
@@ -225,8 +225,8 @@ Dependencies go one way: `ai_helper` uses `jobs` and `accounts`, they know nothi
 
 ### Filters
 
-- A vacancy must be at most 7 days old (the user can choose another period).
-- Level: the title is more important than the description. A junior word in the title is good,
+- Parsers collect job postings no older than 30 days. 
+  The date in the list is the publication date; if the source did not provide one, the date of addition is displayed, marked with an asterisk.- Level: the title is more important than the description. A junior word in the title is good,
   a senior word in the title is bad. If the title has no level, the description is checked.
   No level anywhere is also good.
 - Some sites already filter in the URL or API (DOU: experience, remote, Python. Work.ua: remote, Python).

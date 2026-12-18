@@ -75,6 +75,7 @@ def fetch_dou_rss(days: int = DEFAULT_DAYS) -> list[dict]:
                 "company": _company_from_link(link),
                 "link": link,
                 "location": "Віддалено",
+                "published_on": published.date(),
             }
         )
 

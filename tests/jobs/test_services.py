@@ -1,3 +1,4 @@
+from datetime import date
 from unittest.mock import Mock
 
 import pytest
@@ -141,22 +142,16 @@ class TestSetVacaancyStatus:
 
 class TestStartParse:
     @pytest.mark.django_db
-    def test_guest_gets_default_period(self, no_threads):
-        run = start_parse(user=None, source=DOU, days=30)
+    def test_run_always_collects_the_maximum_period(self, user, no_threads):
+        run = start_parse(user=user, source=DOU)
 
         run = ParseRun.objects.get(pk=run.pk)
         assert run.days == DEFAULT_DAYS
-        assert run.started_by is None
+        assert run.started_by == user
 
     def test_start_parser_rejects_unknown_source(self):
         with pytest.raises(ParseNotAllowed):
             start_parse(None, "unknown")
-
-    @pytest.mark.django_db
-    def test_start_parse_rejects_invalid_period(self, user):
-        invalid_day = 3
-        with pytest.raises(ParseNotAllowed):
-            start_parse(user=user, source=DOU, days=invalid_day)
 
     @pytest.mark.django_db
     def test_start_parse_rejects_run_during_cooldown(self,user):
@@ -286,3 +281,29 @@ class TestRunNow:
     def test_rejects_unknown_source(self):
         with pytest.raises(ParseNotAllowed):
             services.run_now("unknown")
+
+
+class TestIngestPublishedOn:
+    @pytest.mark.django_db
+    def test_saves_the_publication_date(self):
+        ingest_vacancies(DOU, [{**PARSED_ITEMS[0], "published_on": date(2026, 12, 10)}])
+
+        assert Vacancy.objects.get().published_on == date(2026, 12, 10)
+
+    @pytest.mark.django_db
+    def test_fills_the_missing_date_of_a_saved_vacancy(self):
+        ingest_vacancies(DOU, PARSED_ITEMS[:1])
+        assert Vacancy.objects.get().published_on is None
+
+        count = ingest_vacancies(DOU, [{**PARSED_ITEMS[0], "published_on": date(2026, 12, 10)}])
+
+        assert count == 0
+        assert Vacancy.objects.get().published_on == date(2026, 12, 10)
+
+    @pytest.mark.django_db
+    def test_does_not_overwrite_a_known_date(self):
+        ingest_vacancies(DOU, [{**PARSED_ITEMS[0], "published_on": date(2026, 12, 10)}])
+
+        ingest_vacancies(DOU, [{**PARSED_ITEMS[0], "published_on": date(2026, 12, 15)}])
+
+        assert Vacancy.objects.get().published_on == date(2026, 12, 10)

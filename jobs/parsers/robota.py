@@ -109,6 +109,7 @@ def fetch_robota(days = DEFAULT_DAYS) -> list[dict]:
                         "link": link,
                         "company": company,
                         "location": "Віддалена робота",
+                        "published_on": published.date(),
                     }
                 )
         finally:

@@ -1,5 +1,5 @@
-# Default number of days for which vacancies are considered recent.
-DEFAULT_DAYS = 7
+# Vacancies are collected over this many days
+DEFAULT_DAYS = 30
 
 # User-Agent string used to identify the client as a web browser.
 USER_AGENT = (
