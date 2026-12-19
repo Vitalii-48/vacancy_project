@@ -10,26 +10,24 @@
   <form method="post" data-once>
     {% csrf_token %}
 
+    {# Vacancy text: loaded by the page (DOU) or pasted by the user #}
     <p>
-      <label for="{{ form.vacancy_text.id_for_label }}">Текст вакансії (необов'язково):</label><br>
-      <small>
-        <p>
       <label for="{{ form.vacancy_text.id_for_label }}">Текст вакансії:</label><br>
       <small>Підставляється автоматично, якщо сайт це дозволяє. Його можна виправити або вставити свій (скопіюйте зі сторінки вакансії).</small>
-        </p>
-        {% if vacancy_text_missing %}
-          <p><strong>⚠ Текст вакансії не завантажено. Вставте його зі сторінки вакансії в поле нижче. Без тексту вакансії точне порівняння неможливе.</strong></p>
-        {% endif %}
-        {{ form.vacancy_text.errors }}
-        {{ form.vacancy_text }}
-      </small>
     </p>
+    {% if vacancy_text_missing %}
+      <p><strong>⚠ Текст вакансії не завантажено. Вставте його зі сторінки вакансії в поле нижче. Без тексту вакансії точне порівняння неможливе.</strong></p>
+    {% endif %}
     {{ form.vacancy_text.errors }}
     {{ form.vacancy_text }}
-    <label for="{{ form.resume_text.id_for_label }}">
-      Текст з резюме (без телефону й пошти, до 1000 символів):
-    </label>
-    <p><small>⚠ Текст відправляється стороннього AI-сервісу. Не вставляйте особисті контакти.</small></p>
+
+    {# Resume text #}
+    <p>
+      <label for="{{ form.resume_text.id_for_label }}">
+        Текст з резюме (без телефону й пошти, до {{ form.resume_text.field.widget.attrs.maxlength }} символів):
+      </label><br>
+      <small>⚠ Текст надсилається до стороннього AI-сервісу. Не вставляйте особисті контакти.</small>
+    </p>
     {{ form.resume_text.errors }}
     {{ form.resume_text }}
 
@@ -70,7 +68,7 @@
     {% endif %}
   </form>
 
-    <script>
+  <script>
     // Block a second submit while the first one runs (a double click would spend 2 requests).
     // The buttons are NOT disabled: a disabled button would not send its "action".
     document.querySelectorAll("form[data-once]").forEach(function (form) {

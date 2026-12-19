@@ -189,30 +189,21 @@ python manage.py clearsessions   # removes old sessions (the AI chat is stored t
 
 ## Configuration
 
-PostgreSQL is used as the database. Secrets are stored in the `.env` file:
+The project uses environment variables for database settings, API keys and other secrets.
 
-```env
-V_SECRET_KEY=your_django_secret_key
-DEBUG=False
-ALLOWED_HOSTS=localhost,127.0.0.1
+1. Copy `.env.example` to `.env`.
+2. Fill in your own values.
+3. Never commit `.env` or real secrets to Git.
 
-DB_NAME=...
-DB_USER=...
-DB_PASSWORD=...
-DB_HOST=...
-DB_PORT=...
+On Windows PowerShell:
 
-JOOBLE_API_KEY=your_api_key_here
-TELEGRAM_BOT_TOKEN=your_bot_token_here
-TELEGRAM_BOT_USERNAME=your_name_bot
-TELEGRAM_WEBHOOK_SECRET=your_webhook
-
-# AI helper (Groq). Pick a small free chat model in the Groq console.
-AI_API_KEY=your_groq_api_key
-AI_MODEL=model_name_from_groq_console
-AI_TIMEOUT=30
+```powershell
+Copy-Item .env.example .env
 ```
 
+On Render, set the same environment variables in the service's **Environment** settings.
+
+See `.env.example` for the complete list of required and optional variables.
 The AI limits are constants in `ai_helper/constants.py` (`AI_DAILY_LIMIT`, `AI_MAX_FOLLOWUPS`,
 `AI_MAX_TOKENS`, `MAX_VACANCY_TEXT`). A reasoning model spends part of `AI_MAX_TOKENS` on thinking,
 so keep it high. Free Groq limits can change, so check them in the Groq console.
@@ -230,7 +221,7 @@ pip install -r requirements-dev.txt
 python -m pytest
 ```
 
-A `.env` file must exist (see `.env.example`), because the test settings reuse the normal settings.
+Create a .env file before running tests. See .env.example for the required variables.
 
 Tests mirror the project structure: `jobs/` is tested in `tests/jobs/`, `accounts/` in `tests/accounts/`,
 `ai_helper/` in `tests/ai_helper/`.
