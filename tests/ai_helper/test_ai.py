@@ -56,6 +56,12 @@ def ai(monkeypatch):
     return ask
 
 
+@pytest.fixture(autouse=True)
+def no_network(monkeypatch):
+    """The vacancy page is never loaded for real in tests."""
+    monkeypatch.setattr(ai_service, "fetch_vacancy_text", lambda link: None)
+
+
 def page_url(vacancy):
     return reverse("ai_analyze", args=[vacancy.pk])
 
@@ -131,7 +137,7 @@ def test_page_never_shows_profile_of_another_user(client, user, other_user, vaca
 def test_analyze_shows_answer_and_spends_one_request(client, user, vacancy, ai):
     client.force_login(user)
 
-    response = post(client, vacancy, "analyze")
+    response = post(client, vacancy, "analyze", vacancy_text="Опис вакансії. " * 30)
 
     assert "Підходить." in response.content.decode()
     assert remaining_requests(user) == AI_DAILY_LIMIT - 1
@@ -230,10 +236,15 @@ def test_opening_the_page_erases_the_chat(client, user, vacancy, ai):
 def test_save_profile_stores_cleaned_text(client, user, vacancy):
     client.force_login(user)
 
-    response = post(client, vacancy, "profile_save", resume="Python dev me@mail.com")
+    response = post(
+        client, vacancy, "profile_save",
+        resume="Python dev me@mail.com", vacancy_text="Pasted text",
+    )
 
-    assert response.status_code == 302
+    assert response.status_code == 200
     assert Profile.objects.get(user=user).resume_text == "Python dev"
+    # The pasted vacancy text is not lost after saving the profile.
+    assert response.context["form"]["vacancy_text"].value() == "Pasted text"
 
 
 @pytest.mark.django_db
@@ -260,34 +271,12 @@ def test_pasted_vacancy_text_is_used_without_loading_the_page(client, user, vaca
 
 
 @pytest.mark.django_db
-def test_work_vacancy_is_not_auto_loaded(client, user, work_vacancy, ai, monkeypatch):
-    fetch = Mock(return_value="Some text. " * 40)
-    monkeypatch.setattr(ai_service, "fetch_vacancy_text", fetch)
-    client.force_login(user)
-
-    response = post(client, work_vacancy, "analyze")
-
-    fetch.assert_not_called()
-    assert response.context["no_description"] is True
-    assert response.context["auto_loads"] is False
-
-
-@pytest.mark.django_db
 def test_work_vacancy_with_pasted_text_has_a_description(client, user, work_vacancy, ai):
     client.force_login(user)
 
     response = post(client, work_vacancy, "analyze", vacancy_text="Pasted text")
 
     assert response.context["no_description"] is False
-
-
-@pytest.mark.django_db
-def test_dou_vacancy_is_auto_loaded(client, user, vacancy, ai):
-    client.force_login(user)
-
-    response = client.get(page_url(vacancy))
-
-    assert response.context["auto_loads"] is True
 
 
 @pytest.mark.django_db
@@ -335,16 +324,47 @@ def test_pasted_vacancy_text_is_used_without_loading_the_page(client, user, vaca
 
 
 @pytest.mark.django_db
-def test_work_vacancy_is_not_auto_loaded(client, user, work_vacancy, ai, monkeypatch):
+def test_dou_page_puts_the_loaded_text_into_the_field(client, user, vacancy, ai):
+    client.force_login(user)
+
+    response = client.get(page_url(vacancy))
+
+    assert response.context["form"]["vacancy_text"].value().startswith("Опис вакансії.")
+    assert response.context["vacancy_text_missing"] is False
+
+
+@pytest.mark.django_db
+def test_page_warns_when_the_text_is_not_loaded(client, user, vacancy):
+    client.force_login(user)  # no_network: the page returns nothing
+
+    response = client.get(page_url(vacancy))
+
+    assert response.context["vacancy_text_missing"] is True
+    assert "Без тексту вакансії точне порівняння неможливе" in response.content.decode()
+
+
+@pytest.mark.django_db
+def test_work_page_does_not_try_to_load_the_text(client, user, work_vacancy, monkeypatch):
     fetch = Mock(return_value="Some text. " * 40)
     monkeypatch.setattr(ai_service, "fetch_vacancy_text", fetch)
     client.force_login(user)
 
-    response = post(client, work_vacancy, "analyze")
+    response = client.get(page_url(work_vacancy))
+
+    fetch.assert_not_called()
+    assert response.context["vacancy_text_missing"] is True
+
+
+@pytest.mark.django_db
+def test_analyze_never_loads_the_page(client, user, vacancy, ai, monkeypatch):
+    fetch = Mock(return_value="Some text. " * 40)
+    monkeypatch.setattr(ai_service, "fetch_vacancy_text", fetch)
+    client.force_login(user)
+
+    response = post(client, vacancy, "analyze")  # the field is empty
 
     fetch.assert_not_called()
     assert response.context["no_description"] is True
-    assert response.context["auto_loads"] is False
 
 
 @pytest.mark.django_db
@@ -354,15 +374,6 @@ def test_work_vacancy_with_pasted_text_has_a_description(client, user, work_vaca
     response = post(client, work_vacancy, "analyze", vacancy_text="Pasted text")
 
     assert response.context["no_description"] is False
-
-
-@pytest.mark.django_db
-def test_dou_vacancy_is_auto_loaded(client, user, vacancy, ai):
-    client.force_login(user)
-
-    response = client.get(page_url(vacancy))
-
-    assert response.context["auto_loads"] is True
 
 
 @pytest.mark.django_db

@@ -76,11 +76,12 @@ attention to, hard terms in simple words. The AI only advises: the user decides 
   analysis starts. AI answers are never saved in our own tables.
 
 **Vacancy text**
-- Optional field "Текст вакансії" (max 6000 characters, never saved): the user pastes the description
-  from the vacancy page.
-- Order: pasted text, then automatic loading, then a warning "Опису немає, висновок неточний".
-- Automatic loading works only for DOU.ua. Work.ua and Jooble block plain requests (403), so the
-  site does not even try: for them the user pastes the text.
+- When the page opens, the vacancy text is loaded automatically (DOU.ua only) and put into the field
+  "Текст вакансії". The user can fix it or paste their own (max 6000 characters, never saved).
+- If the field is empty, a warning says that without the vacancy text an exact comparison is impossible.
+  The analysis is still allowed, but the answer is approximate ("Опису немає, висновок неточний").
+- Work.ua and Jooble block plain requests (403), so the site does not even try: the user pastes the text.
+- "Проаналізувати" never loads a page: it uses the text from the field.
 - The page is loaded only from our own link (allowed domains, redirects are checked, size and time are limited).
 
 **When a follow-up is refused (and costs nothing)**
@@ -420,7 +421,6 @@ vacancy_project/
 - Hide vacancies for a single user only.
 - Parsing option: keyword.
 - Period filter in the Telegram bot.
-- Collapsible block with the vacancy text that the AI received.
 
 ---
 

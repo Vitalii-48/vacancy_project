@@ -1,7 +1,7 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.http import HttpResponseBadRequest
-from django.shortcuts import get_object_or_404, redirect, render
+from django.shortcuts import get_object_or_404, render
 from django.views.decorators.http import require_http_methods
 
 from accounts.exceptions import ProfileError
@@ -15,7 +15,7 @@ from .constants import AI_MAX_FOLLOWUPS
 from .exceptions import AIChatError, AIError
 from .forms import QuestionForm, ResumeForm
 from .limits import remaining_requests
-from .service import AUTO_LOAD_SOURCES, follow_up, start_analysis
+from .service import follow_up, load_vacancy_text, start_analysis
 
 SESSION_KEY = "ai_chat"
 
@@ -48,7 +48,8 @@ def _render(request, vacancy: Vacancy, form: ResumeForm):
         "followups_left": AI_MAX_FOLLOWUPS - chat["followups"] if chat else 0,
         "remaining": remaining_requests(request.user),
         "profile_button": _profile_button(get_profile_text(request.user), current),
-        "auto_loads": vacancy.source in AUTO_LOAD_SOURCES,
+        # The warning is shown whenever the field is empty.
+        "vacancy_text_missing": not (form["vacancy_text"].value() or "").strip(),
     })
 
 
@@ -108,15 +109,15 @@ def _profile_save(request, vacancy):
             messages.error(request, str(e))
         else:
             messages.success(request, "Профіль збережено.")
-            return redirect("ai_analyze", vacancy_id=vacancy.pk)
+    # No redirect: the page is shown again with what the user typed,
+    # so a pasted vacancy text is not lost (saving a profile is safe to repeat).
     return _render(request, vacancy, form)
 
 
 def _profile_delete(request, vacancy):
     delete_profile(request.user)
     messages.success(request, "Дані профілю видалено.")
-    return redirect("ai_analyze", vacancy_id=vacancy.pk)
-
+    return _render(request, vacancy, ResumeForm(request.POST))
 
 ACTIONS = {
     "analyze": _analyze,
@@ -136,7 +137,11 @@ def ai_analyze(request, vacancy_id):
     if request.method == "GET":
         # Opening the page always starts clean: the old chat is erased.
         request.session.pop(SESSION_KEY, None)
-        form = ResumeForm(initial={"resume_text": get_profile_text(request.user) or ""})
+        form = ResumeForm(initial={
+            "resume_text": get_profile_text(request.user) or "",
+            # Loaded now (DOU only), so the user sees what the AI will get and can fix it.
+            "vacancy_text": load_vacancy_text(vacancy) or "",
+        })
         return _render(request, vacancy, form)
 
     handler = ACTIONS.get(request.POST.get("action", ""))

@@ -75,20 +75,19 @@ def _charged(user):
         refund_request(user, day)
         raise
 
-
-def _load_description(vacancy: Vacancy, pasted_text: str) -> str | None:
-    """Text of the vacancy: pasted by the user, loaded by us, or None. Never saved."""
-    if pasted_text:
-        return pasted_text
-    if vacancy.source in AUTO_LOAD_SOURCES:
-        return fetch_vacancy_text(vacancy.link)
-    return None
+def load_vacancy_text(vacancy: Vacancy) -> str | None:
+    """Text of the vacancy page if we can load it (DOU only), or None. Never saved."""
+    if vacancy.source not in AUTO_LOAD_SOURCES:
+        return None
+    return fetch_vacancy_text(vacancy.link)
 
 
 def start_analysis(user, vacancy: Vacancy, resume_text: str, vacancy_text: str = "") -> dict:
     """First analysis. Return the new chat state (it is stored in the session)."""
+    # The vacancy text comes from the form: the page loaded it, or the user pasted it.
+    # No page loading here: the network call stays outside the charged block.
+    description = vacancy_text or None
     with _charged(user):
-        description = _load_description(vacancy, vacancy_text)
         context = _build_context(vacancy, description, resume_text)
         answer = ask_ai(_messages(context, []))
     return {
