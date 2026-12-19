@@ -394,3 +394,12 @@ def test_too_long_vacancy_text_is_rejected(client, user, vacancy, ai):
 
     ai.assert_not_called()
     assert remaining_requests(user) == AI_DAILY_LIMIT
+
+
+@pytest.mark.django_db
+def test_form_blocks_a_double_submit(client, user, vacancy):
+    client.force_login(user)
+
+    content = client.get(page_url(vacancy)).content.decode()
+
+    assert "data-once" in content

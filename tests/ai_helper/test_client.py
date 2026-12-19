@@ -2,7 +2,9 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
-from groq import GroqError
+import httpx
+
+from groq import GroqError, RateLimitError
 
 from ai_helper import client as client_module
 from ai_helper.client import TRUNCATED_NOTE, ask_ai
@@ -65,3 +67,12 @@ def test_provider_error_is_hidden_from_the_user(monkeypatch):
         ask_ai(MESSAGES)
 
     assert "secret" not in str(error.value)
+
+
+def test_rate_limit_has_its_own_message(monkeypatch):
+    response = httpx.Response(429, request=httpx.Request("POST", "https://api.groq.com"))
+    error = RateLimitError("too many requests", response=response, body=None)
+    use_fake_groq(monkeypatch, Mock(side_effect=error))
+
+    with pytest.raises(AIError, match="перевантажений"):
+        ask_ai(MESSAGES)

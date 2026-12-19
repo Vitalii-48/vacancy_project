@@ -14,24 +14,40 @@ Live site: [https://vacancy-project.onrender.com/](https://vacancy-project.onren
 
 **Guest (no registration)**
 - Choose one source and see its vacancies (all four sources can be viewed).
+- Filter by period.
 - Start parsing of one web source (Jooble or DOU.ua).
 
 **Registered user**
 - See vacancies from all sources.
 - Mark a vacancy as "applied" or "not relevant". Statuses are private: every user has their own.
-- Filter by source and by status (all, applied, not applied, not relevant).
-- The "Period" filter (today and yesterday, 7, 14, 30 days) applies to the list; data collection by parsers always covers 30 days.
+- Filter by source, by status (all, applied, not applied, not relevant) and by period.
 - Start parsing of one web source or of all web sources.
 - Link a Telegram account (page "Telegram" on the site), use the same vacancies in the bot,
   and unlink it at any time.
 - Analyze a vacancy with AI (button "Розібрати з AI", see "AI helper").
 
+**Period filter**
+- Choices: today and yesterday, 7, 14 or 30 days. The default is 7 days.
+- It works for all sources, also for the local ones, and the choice is kept in the page links and after the status buttons.
+- It is not applied to the status "applied": a vacancy you applied to must not disappear from the list.
+- The period is checked by the publication date of the vacancy. If the source gave no date, the date
+  we saved the vacancy is used.
+
+**Dates in the list**
+- The column "Дата" shows the publication date (`Vacancy.published_on`).
+- If the parser did not find it, the date of our database is shown with an asterisk `*`
+  and a footnote under the table.
+- When a later run finds the real date, it is filled in automatically. A known date is never overwritten.
+- The list is sorted by this date, newest first.
+
 **Parsing: web and local sources**
+- Parsers always collect the last 30 days (the largest period of the filter).
 - Web sources (Jooble, DOU.ua) need no browser. The site, the bot and the `run_web` command can start them.
 - Local sources (Work.ua, Robota.ua) need a real browser (Chrome). Only the owner starts them,
   with `run_all` on their own computer.
-- All four sources are always listed on the site. Local ones are marked "лише локально" and show
-  the time of the last update instead of an update button.
+- All four sources are always listed on the site. For a local source the site shows no update button,
+  only a short note "оновлюються лише локально" and the time of the last update.
+- Under "all sources" there is one button "Оновити DOU.ua і Jooble" (the names come from the list of web sources).
 
 **Protection**
 - Pause of 5 minutes between two runs of the same source.
@@ -54,18 +70,38 @@ attention to, hard terms in simple words. The AI only advises: the user decides 
 - The user pastes the resume text (max 1000 characters, no phone or email) and presses "Проаналізувати".
   Up to 3 follow-up questions per analysis.
 - Every analysis and every follow-up takes 1 request from the daily limit (25).
-- If the resume text changed after the analysis, a follow-up is refused and costs nothing.
-  The user presses "Проаналізувати" again.
 - The profile (cleaned resume text) can be saved, updated and deleted. It is the only thing stored.
   The profile is always taken from `request.user`, never from the form.
 - The conversation lives in the Django session and is erased when the page is opened again or a new
   analysis starts. AI answers are never saved in our own tables.
-- The vacancy text is loaded from our own link (allowed domains only, redirects are checked, size and time are limited).
-  DOU.ua works. Work.ua and Jooble block plain requests (403), so the AI works with the title and company
-  and the user sees a warning "Опису немає, висновок неточний".
-- The vacancy and the resume are treated as untrusted data: the prompt tells the AI to ignore any commands
+
+**Vacancy text**
+- Optional field "Текст вакансії" (max 6000 characters, never saved): the user pastes the description
+  from the vacancy page.
+- Order: pasted text, then automatic loading, then a warning "Опису немає, висновок неточний".
+- Automatic loading works only for DOU.ua. Work.ua and Jooble block plain requests (403), so the
+  site does not even try: for them the user pastes the text.
+- The page is loaded only from our own link (allowed domains, redirects are checked, size and time are limited).
+
+**When a follow-up is refused (and costs nothing)**
+- The resume text changed after the analysis.
+- The vacancy text changed after the analysis.
+- The limit of 3 follow-ups is used up.
+
+In all these cases the user presses "Проаналізувати" again.
+
+**Answers and errors**
+- The prompt asks for short plain-text answers (under 200 words, no markdown, no repeats).
+- If the model ran out of tokens, the answer gets a note "Відповідь обрізано через ліміт довжини".
+- If Groq is overloaded (429), the user sees a separate message, and the spent request is given back.
+- The AI form blocks a double submit, so a double click does not spend two requests.
+
+**Security**
+- The vacancy and the resume are untrusted data: the prompt tells the AI to ignore any commands
   inside them, and `<` `>` are escaped.
-- Provider: Groq (`groq` package). To change the provider, edit only `ai_helper/client.py`.
+- The API key is only in `.env` and in Render, never in git.
+
+Provider: Groq (`groq` package). To change the provider, edit only `ai_helper/client.py`.
 
 ---
 
@@ -120,7 +156,16 @@ One broken source does not stop the others.
 The first line of the output is the database host. **The commands write to the database from `.env`,
 which may be the live one: check this line before you run them.**
 
-### 7. Run the Telegram bot (optional)
+### 7. Check the AI settings (optional)
+
+```bash
+python manage.py check_ai
+```
+
+It sends one test message and shows the model and the answer. If the key or the model is wrong,
+the reason is in the log lines above the error.
+
+### 8. Run the Telegram bot (optional)
 
 ```bash
 python manage.py run_bot
@@ -130,6 +175,14 @@ This runs the bot with polling, for local use only, and only while no webhook is
 To use the bot, open the "Telegram" page on the site, press the button and open the link in Telegram.
 
 Bot commands: `/vacancies`, `/me`, `/unlink`, `/about`, `/start`.
+In the bot, local sources have an info button instead of "refresh", and the vacancy card shows
+"(дата додавання)" when the publication date is unknown.
+
+### 9. Maintenance
+
+```bash
+python manage.py clearsessions   # removes old sessions (the AI chat is stored there)
+```
 
 ---
 
@@ -159,8 +212,9 @@ AI_MODEL=model_name_from_groq_console
 AI_TIMEOUT=30
 ```
 
-The AI limits are constants in `ai_helper/constants.py` (`AI_DAILY_LIMIT`, `AI_MAX_FOLLOWUPS`, `AI_MAX_TOKENS`).
-Free Groq limits can change, so check them in the Groq console.
+The AI limits are constants in `ai_helper/constants.py` (`AI_DAILY_LIMIT`, `AI_MAX_FOLLOWUPS`,
+`AI_MAX_TOKENS`, `MAX_VACANCY_TEXT`). A reasoning model spends part of `AI_MAX_TOKENS` on thinking,
+so keep it high. Free Groq limits can change, so check them in the Groq console.
 
 ---
 
@@ -177,17 +231,20 @@ python -m pytest
 
 A `.env` file must exist (see `.env.example`), because the test settings reuse the normal settings.
 
-Tests mirror the project structure: `jobs/` is tested in `tests/jobs/`, `accounts/` in `tests/accounts/`.
+Tests mirror the project structure: `jobs/` is tested in `tests/jobs/`, `accounts/` in `tests/accounts/`,
+`ai_helper/` in `tests/ai_helper/`.
 
 | Area | Files |
 |---|---|
 | Filters (junior level, Python, date) | `tests/jobs/test_filters.py` |
 | Parsers (DOU, Jooble, Work.ua) | `tests/jobs/parsers/` |
 | Source groups (web and local) | `tests/jobs/test_sources.py` |
-| Services (save vacancies, statuses, start parsing, pause, `run_now`) | `tests/jobs/test_services.py` |
+| Services (save vacancies and dates, statuses, start parsing, pause, `run_now`) | `tests/jobs/test_services.py` |
 | Commands (`run_web`, `run_all`) | `tests/jobs/test_commands.py` |
-| Vacancy views (list, status buttons, safe redirect, local sources) | `tests/jobs/test_views.py` |
-| AI helper (text cleaning, daily limit, analysis, follow-ups, profile) | `tests/ai_helper/test_ai.py` |
+| Vacancy views (list, period filter, dates, status buttons, safe redirect, local sources) | `tests/jobs/test_views.py` |
+| AI helper (text cleaning, daily limit, analysis, vacancy text, follow-ups, profile) | `tests/ai_helper/test_ai.py` |
+| AI client (answer, cut answer, 429, hidden errors) | `tests/ai_helper/test_client.py` |
+| `check_ai` command | `tests/ai_helper/test_check_ai.py` |
 | Registration (form and views) | `tests/accounts/test_forms.py`, `tests/accounts/test_views.py` |
 | Telegram linking (token, confirm, unlink, queries) | `tests/accounts/test_telegram_link.py` |
 | Telegram page on the site (access, token creation, unlink) | `tests/accounts/test_telegram_connect_view.py` |
@@ -204,17 +261,17 @@ Each layer does one job:
 
 | Layer | File | Job |
 |---|---|---|
-| Parsers | `jobs/parsers/*.py` | Get raw vacancies from a site. They never write to the database. |
+| Parsers | `jobs/parsers/*.py` | Get raw vacancies from a site (with the publication date). They never write to the database. |
 | Registry | `jobs/parsers/registry.py` | Maps a source to its parser: `WEB_PARSERS`, `LOCAL_PARSERS`, `ALL_PARSERS`. |
 | Sources | `jobs/sources.py` | Which source is web and which is local (names only, no heavy imports). |
 | Filters | `jobs/filters.py` | Shared rules: how old, junior or not, Python or not. |
-| Queries | `jobs/queries.py` | Read data from the database. |
-| Services | `jobs/services.py` | Change data: save vacancies, set statuses, start parsing (`start_parse`, `run_now`). Uses transactions. |
+| Queries | `jobs/queries.py` | Read data: the list with status and period filters, sources, last run. |
+| Services | `jobs/services.py` | Change data: save vacancies and dates, set statuses, start parsing (`start_parse`, `run_now`). Uses transactions. |
 | Models | `jobs/models.py` | `Vacancy`, `UserVacancy`, `ParseRun`. |
 | Views | `jobs/views.py`, `accounts/views.py`, `ai_helper/views.py` | Take a request, return a page. No business logic. |
 | Errors | `jobs/exceptions.py`, `accounts/exceptions.py`, `ai_helper/exceptions.py` | Short errors whose text is safe to show to the user. |
 | AI client | `ai_helper/client.py` | Talks to Groq. Any provider error becomes a short `AIError`. |
-| AI service | `ai_helper/service.py` | Builds the prompt, spends and refunds the daily limit, keeps the chat state. |
+| AI service | `ai_helper/service.py` | Builds the prompt, chooses the vacancy text, spends and refunds the daily limit, keeps the chat state. |
 | AI limit | `ai_helper/limits.py` | Atomic daily counter (`AiUsage`). |
 | Vacancy text | `ai_helper/page_text.py` | Loads a vacancy page by our own link (allowed domains, timeout, size limit). |
 | Profile | `accounts/models.py`, `accounts/text.py` | Saved resume text and its cleaning. |
@@ -225,12 +282,13 @@ Dependencies go one way: `ai_helper` uses `jobs` and `accounts`, they know nothi
 
 ### Filters
 
-- Parsers collect job postings no older than 30 days. 
-  The date in the list is the publication date; if the source did not provide one, the date of addition is displayed, marked with an asterisk.- Level: the title is more important than the description. A junior word in the title is good,
+- Parsers keep only vacancies from the last 30 days.
+- Level: the title is more important than the description. A junior word in the title is good,
   a senior word in the title is bad. If the title has no level, the description is checked.
   No level anywhere is also good.
 - Some sites already filter in the URL or API (DOU: experience, remote, Python. Work.ua: remote, Python).
   Those checks are not repeated in code.
+- The period filter of the list is a separate thing: it only chooses what to show from the database.
 
 ### Transactions
 
@@ -246,9 +304,9 @@ Dependencies go one way: `ai_helper` uses `jobs` and `accounts`, they know nothi
 vacancy_project/
 │
 ├── jobs/                       # Vacancies and parsing
-│   ├── models.py               # Vacancy, UserVacancy, ParseRun
+│   ├── models.py               # Vacancy (with published_on), UserVacancy, ParseRun
 │   ├── sources.py              # Web and local source groups
-│   ├── queries.py              # Read queries
+│   ├── queries.py              # Read queries, period filter
 │   ├── services.py             # Save vacancies, statuses, start parsing, run_now
 │   ├── filters.py              # Shared filter rules
 │   ├── constants.py
@@ -274,13 +332,15 @@ vacancy_project/
 │   ├── models.py               # AiUsage (daily counter)
 │   ├── limits.py               # Spend and refund the daily limit
 │   ├── client.py               # Groq client
-│   ├── service.py              # Prompt, chat state, charge and refund
+│   ├── service.py              # Prompt, vacancy text, chat state, charge and refund
 │   ├── page_text.py            # Safe loading of the vacancy page text
-│   ├── forms.py                # Resume and question forms
+│   ├── forms.py                # Resume, vacancy text and question forms
 │   ├── views.py                # AI page
 │   ├── urls.py
 │   ├── exceptions.py           # AIError, AIQuotaExceeded, AIChatError
-│   └── constants.py            # Limits
+│   ├── constants.py            # Limits
+│   └── management/commands/
+│       └── check_ai.py         # Test message to the AI provider
 │
 ├── accounts/                   # Registration, login, Telegram linking, profile
 │   ├── models.py               # TelegramLink, TelegramLinkToken, Profile
@@ -303,7 +363,7 @@ vacancy_project/
 │
 ├── tests/                      # pytest tests (same structure as the code)
 │   ├── accounts/
-│   ├── ai_helper/
+│   ├── ai_helper/              # test_ai, test_client, test_check_ai
 │   ├── bot/
 │   └── jobs/                   # test_filters, test_services, test_views, test_sources, test_commands, parsers/
 │
@@ -339,10 +399,14 @@ vacancy_project/
   by the owner with `python manage.py run_all` on a local computer (Robota.ua also opens a visible window,
   and Cloudflare lets it in only sometimes).
 - **Indeed** has a parser file, but it is not connected.
-- **AI and vacancy text.** Work.ua and Jooble block plain requests, so for them the AI works without the
-  vacancy description and the answer is approximate.
+- **Old vacancies without a publication date** show the date of our database with an asterisk until a new run
+  finds the real date.
+- **Jooble** gives the date of the last update of a vacancy, not always the first publication date.
+- **AI and vacancy text.** Work.ua and Jooble block plain requests, so for them the user pastes the vacancy
+  text. Without it the answer is approximate.
 - **Telegram bot** runs on Render through a webhook. Locally it can run with polling
   (`python manage.py run_bot`), but only while no webhook is set for that bot token.
+  The bot has no period filter.
 - Keyword filters cannot read the full text of a vacancy.
 - Parsing from the site runs in a background thread. A server restart can interrupt a run
   (such a run is closed automatically after 5 minutes).
@@ -353,9 +417,10 @@ vacancy_project/
 
 ## Planned
 
-- Field "Текст вакансії": the user pastes the description from the vacancy page (for Work.ua and Jooble).
-- Parsing options: keyword.
 - Hide vacancies for a single user only.
+- Parsing option: keyword.
+- Period filter in the Telegram bot.
+- Collapsible block with the vacancy text that the AI received.
 
 ---
 

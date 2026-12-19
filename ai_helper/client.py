@@ -1,7 +1,7 @@
 import logging
 
 from django.conf import settings
-from groq import Groq, GroqError
+from groq import Groq, GroqError, RateLimitError
 
 from .constants import AI_MAX_TOKENS
 from .exceptions import AIError
@@ -10,6 +10,7 @@ logger = logging.getLogger(__name__)
 
 UNAVAILABLE = "AI зараз недоступний. Спробуйте пізніше."
 TRUNCATED_NOTE = "\n\n(Відповідь обрізано через ліміт довжини.)"
+BUSY = "AI зараз перевантажений. Спробуйте за хвилину."
 
 
 def ask_ai(messages: list[dict]) -> str:
@@ -30,6 +31,9 @@ def ask_ai(messages: list[dict]) -> str:
             temperature=0.2,
             max_tokens=AI_MAX_TOKENS,
         )
+    except RateLimitError:
+        logger.warning("AI rate limit reached")
+        raise AIError(BUSY) from None
     except GroqError:
         # Details go to the log only. The user sees a short text.
         logger.exception("AI request failed")
