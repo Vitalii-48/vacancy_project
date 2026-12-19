@@ -10,6 +10,18 @@
   <form method="post">
     {% csrf_token %}
 
+    <p>
+      <label for="{{ form.vacancy_text.id_for_label }}">Текст вакансії (необов'язково):</label><br>
+      <small>
+        {% if auto_loads %}
+          Якщо залишити порожнім, опис завантажиться автоматично.
+        {% else %}
+          Для цього джерела автозавантаження недоступне: скопіюйте опис зі сторінки вакансії і вставте сюди.
+        {% endif %}
+      </small>
+    </p>
+    {{ form.vacancy_text.errors }}
+    {{ form.vacancy_text }}
     <label for="{{ form.resume_text.id_for_label }}">
       Текст з резюме (без телефону й пошти, до 1000 символів):
     </label>

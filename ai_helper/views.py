@@ -15,7 +15,7 @@ from .constants import AI_MAX_FOLLOWUPS
 from .exceptions import AIChatError, AIError
 from .forms import QuestionForm, ResumeForm
 from .limits import remaining_requests
-from .service import follow_up, start_analysis
+from .service import AUTO_LOAD_SOURCES, follow_up, start_analysis
 
 SESSION_KEY = "ai_chat"
 
@@ -48,6 +48,7 @@ def _render(request, vacancy: Vacancy, form: ResumeForm):
         "followups_left": AI_MAX_FOLLOWUPS - chat["followups"] if chat else 0,
         "remaining": remaining_requests(request.user),
         "profile_button": _profile_button(get_profile_text(request.user), current),
+        "auto_loads": vacancy.source in AUTO_LOAD_SOURCES,
     })
 
 
@@ -62,7 +63,9 @@ def _analyze(request, vacancy):
 
     request.session.pop(SESSION_KEY, None)  # a new analysis starts a new chat
     try:
-        request.session[SESSION_KEY] = start_analysis(request.user, vacancy, text)
+        request.session[SESSION_KEY] = start_analysis(
+            request.user, vacancy, text, form.cleaned_data["vacancy_text"]
+        )
     except AIError as e:
         messages.error(request, str(e))  # the text is written by us, safe to show
     return _render(request, vacancy, form)
@@ -85,6 +88,7 @@ def _ask(request, vacancy):
                 request.user,
                 chat,
                 form.cleaned_data["resume_text"],
+                form.cleaned_data["vacancy_text"],
                 question_form.cleaned_data["question"],
             )
         except AIChatError as e:

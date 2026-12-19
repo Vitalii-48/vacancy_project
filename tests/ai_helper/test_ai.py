@@ -7,7 +7,7 @@ from django.urls import reverse
 from accounts.models import Profile
 from accounts.text import clean_resume_text
 from ai_helper import service as ai_service
-from ai_helper.constants import AI_DAILY_LIMIT, AI_MAX_FOLLOWUPS
+from ai_helper.constants import AI_DAILY_LIMIT, AI_MAX_FOLLOWUPS, MAX_VACANCY_TEXT
 from ai_helper.exceptions import AIError, AIQuotaExceeded
 from ai_helper.limits import refund_request, remaining_requests, spend_request
 from jobs.models import Vacancy
@@ -34,6 +34,16 @@ def vacancy():
         company="Middels",
         link="https://jobs.dou.ua/companies/middels/vacancies/1/",
         source=Vacancy.Source.DOU.value,
+    )
+
+
+@pytest.fixture
+def work_vacancy():
+    return Vacancy.objects.create(
+        title="Backend Developer (Python)",
+        company="MixDigital",
+        link="https://www.work.ua/jobs/8770264/",
+        source=Vacancy.Source.WORK.value,
     )
 
 
@@ -234,3 +244,153 @@ def test_delete_profile(client, user, vacancy):
     post(client, vacancy, "profile_delete")
 
     assert not Profile.objects.filter(user=user).exists()
+
+
+@pytest.mark.django_db
+def test_pasted_vacancy_text_is_used_without_loading_the_page(client, user, vacancy, ai, monkeypatch):
+    fetch = Mock(return_value=None)
+    monkeypatch.setattr(ai_service, "fetch_vacancy_text", fetch)
+    client.force_login(user)
+
+    response = post(client, vacancy, "analyze", vacancy_text="Pasted description of the job")
+
+    fetch.assert_not_called()
+    assert "Pasted description of the job" in ai.call_args.args[0][1]["content"]
+    assert response.context["no_description"] is False
+
+
+@pytest.mark.django_db
+def test_work_vacancy_is_not_auto_loaded(client, user, work_vacancy, ai, monkeypatch):
+    fetch = Mock(return_value="Some text. " * 40)
+    monkeypatch.setattr(ai_service, "fetch_vacancy_text", fetch)
+    client.force_login(user)
+
+    response = post(client, work_vacancy, "analyze")
+
+    fetch.assert_not_called()
+    assert response.context["no_description"] is True
+    assert response.context["auto_loads"] is False
+
+
+@pytest.mark.django_db
+def test_work_vacancy_with_pasted_text_has_a_description(client, user, work_vacancy, ai):
+    client.force_login(user)
+
+    response = post(client, work_vacancy, "analyze", vacancy_text="Pasted text")
+
+    assert response.context["no_description"] is False
+
+
+@pytest.mark.django_db
+def test_dou_vacancy_is_auto_loaded(client, user, vacancy, ai):
+    client.force_login(user)
+
+    response = client.get(page_url(vacancy))
+
+    assert response.context["auto_loads"] is True
+
+
+@pytest.mark.django_db
+def test_follow_up_works_with_the_same_pasted_text(client, user, vacancy, ai):
+    client.force_login(user)
+    post(client, vacancy, "analyze", vacancy_text="Same text")
+
+    post(client, vacancy, "ask", vacancy_text="Same text", question="Що таке ORM?")
+
+    assert ai.call_count == 2
+
+
+@pytest.mark.django_db
+def test_follow_up_is_refused_when_vacancy_text_changed(client, user, vacancy, ai):
+    client.force_login(user)
+    post(client, vacancy, "analyze", vacancy_text="First text")
+
+    post(client, vacancy, "ask", vacancy_text="Second text", question="Що таке ORM?")
+
+    assert ai.call_count == 1
+    assert remaining_requests(user) == AI_DAILY_LIMIT - 1  # the refused question is free
+
+
+@pytest.mark.django_db
+def test_too_long_vacancy_text_is_rejected(client, user, vacancy, ai):
+    client.force_login(user)
+
+    post(client, vacancy, "analyze", vacancy_text="x" * (MAX_VACANCY_TEXT + 1))
+
+    ai.assert_not_called()
+    assert remaining_requests(user) == AI_DAILY_LIMIT
+
+
+@pytest.mark.django_db
+def test_pasted_vacancy_text_is_used_without_loading_the_page(client, user, vacancy, ai, monkeypatch):
+    fetch = Mock(return_value=None)
+    monkeypatch.setattr(ai_service, "fetch_vacancy_text", fetch)
+    client.force_login(user)
+
+    response = post(client, vacancy, "analyze", vacancy_text="Pasted description of the job")
+
+    fetch.assert_not_called()
+    assert "Pasted description of the job" in ai.call_args.args[0][1]["content"]
+    assert response.context["no_description"] is False
+
+
+@pytest.mark.django_db
+def test_work_vacancy_is_not_auto_loaded(client, user, work_vacancy, ai, monkeypatch):
+    fetch = Mock(return_value="Some text. " * 40)
+    monkeypatch.setattr(ai_service, "fetch_vacancy_text", fetch)
+    client.force_login(user)
+
+    response = post(client, work_vacancy, "analyze")
+
+    fetch.assert_not_called()
+    assert response.context["no_description"] is True
+    assert response.context["auto_loads"] is False
+
+
+@pytest.mark.django_db
+def test_work_vacancy_with_pasted_text_has_a_description(client, user, work_vacancy, ai):
+    client.force_login(user)
+
+    response = post(client, work_vacancy, "analyze", vacancy_text="Pasted text")
+
+    assert response.context["no_description"] is False
+
+
+@pytest.mark.django_db
+def test_dou_vacancy_is_auto_loaded(client, user, vacancy, ai):
+    client.force_login(user)
+
+    response = client.get(page_url(vacancy))
+
+    assert response.context["auto_loads"] is True
+
+
+@pytest.mark.django_db
+def test_follow_up_works_with_the_same_pasted_text(client, user, vacancy, ai):
+    client.force_login(user)
+    post(client, vacancy, "analyze", vacancy_text="Same text")
+
+    post(client, vacancy, "ask", vacancy_text="Same text", question="Що таке ORM?")
+
+    assert ai.call_count == 2
+
+
+@pytest.mark.django_db
+def test_follow_up_is_refused_when_vacancy_text_changed(client, user, vacancy, ai):
+    client.force_login(user)
+    post(client, vacancy, "analyze", vacancy_text="First text")
+
+    post(client, vacancy, "ask", vacancy_text="Second text", question="Що таке ORM?")
+
+    assert ai.call_count == 1
+    assert remaining_requests(user) == AI_DAILY_LIMIT - 1  # the refused question is free
+
+
+@pytest.mark.django_db
+def test_too_long_vacancy_text_is_rejected(client, user, vacancy, ai):
+    client.force_login(user)
+
+    post(client, vacancy, "analyze", vacancy_text="x" * (MAX_VACANCY_TEXT + 1))
+
+    ai.assert_not_called()
+    assert remaining_requests(user) == AI_DAILY_LIMIT

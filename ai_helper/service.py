@@ -9,6 +9,10 @@ from .exceptions import AIChatError
 from .limits import refund_request, spend_request
 from .page_text import fetch_vacancy_text
 
+# Sources whose page we can load ourselves. Work.ua and Jooble block plain
+# requests (403), so for them the user pastes the vacancy text.
+AUTO_LOAD_SOURCES = (Vacancy.Source.DOU.value,)
+
 SYSTEM_PROMPT = (
     "You are a career advisor for junior developers. "
     "Answer in Ukrainian, in simple words. "
@@ -31,8 +35,8 @@ def _escape(text: str) -> str:
     return text.replace("<", "&lt;").replace(">", "&gt;")
 
 
-def profile_hash(text: str) -> str:
-    """Fingerprint of the resume text: detects 'profile changed' between questions."""
+def text_hash(text: str) -> str:
+    """Fingerprint of a text: detects "resume or vacancy text changed" between questions."""
     return hashlib.sha256(text.encode()).hexdigest()
 
 
@@ -72,15 +76,25 @@ def _charged(user):
         raise
 
 
-def start_analysis(user, vacancy: Vacancy, resume_text: str) -> dict:
+def _load_description(vacancy: Vacancy, pasted_text: str) -> str | None:
+    """Text of the vacancy: pasted by the user, loaded by us, or None. Never saved."""
+    if pasted_text:
+        return pasted_text
+    if vacancy.source in AUTO_LOAD_SOURCES:
+        return fetch_vacancy_text(vacancy.link)
+    return None
+
+
+def start_analysis(user, vacancy: Vacancy, resume_text: str, vacancy_text: str = "") -> dict:
     """First analysis. Return the new chat state (it is stored in the session)."""
     with _charged(user):
-        description = fetch_vacancy_text(vacancy.link)
+        description = _load_description(vacancy, vacancy_text)
         context = _build_context(vacancy, description, resume_text)
         answer = ask_ai(_messages(context, []))
     return {
         "vacancy_id": vacancy.pk,
-        "profile_hash": profile_hash(resume_text),
+        "profile_hash": text_hash(resume_text),
+        "vacancy_hash": text_hash(vacancy_text),
         "no_description": description is None,
         "followups": 0,
         "context": context,
@@ -88,15 +102,18 @@ def start_analysis(user, vacancy: Vacancy, resume_text: str) -> dict:
     }
 
 
-def follow_up(user, chat: dict, resume_text: str, question: str) -> dict:
+def follow_up(user, chat: dict, resume_text: str, vacancy_text: str, question: str) -> dict:
     """One follow-up question. Return the new chat state."""
     # These checks run BEFORE spending, so a refused question costs nothing.
     if chat["followups"] >= AI_MAX_FOLLOWUPS:
         raise AIChatError(
             "Ліміт уточнюючих запитань вичерпано. Натисніть «Проаналізувати» для нового розбору."
         )
-    if profile_hash(resume_text) != chat["profile_hash"]:
+    if text_hash(resume_text) != chat["profile_hash"]:
         raise AIChatError("Профіль змінено. Натисніть «Проаналізувати» ще раз.")
+    # A chat started before this field existed has no hash: it means "no pasted text".
+    if text_hash(vacancy_text) != chat.get("vacancy_hash", text_hash("")):
+        raise AIChatError("Текст вакансії змінено. Натисніть «Проаналізувати» ще раз.")
 
     turns = [*chat["turns"], {"role": "user", "content": question}]
     with _charged(user):
