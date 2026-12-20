@@ -10,7 +10,7 @@ from jobs.exceptions import ParserError
 from jobs.filters import is_junior_level, is_recent
 
 # The address already filters: remote jobs, Python.
-URL = f"https://www.work.ua/jobs-remote-python/"
+URL = "https://www.work.ua/jobs-remote-python/"
 
 # CSS selectors
 VACANCY_CARD_SELECTOR = "div.job-link"

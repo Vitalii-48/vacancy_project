@@ -1,6 +1,6 @@
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
-from jobs.sources import LOCAL_SOURCES, WEB_SOURCES, sources_label
+from jobs.sources import LOCAL_SOURCES
 
 from .callbacks import ActionCb, ListCb, MenuCb, RunCb, VacancyCb
 from .constants import STATUS_FILTERS

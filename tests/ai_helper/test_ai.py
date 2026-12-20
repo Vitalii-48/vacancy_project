@@ -271,25 +271,6 @@ def test_pasted_vacancy_text_is_used_without_loading_the_page(client, user, vaca
 
 
 @pytest.mark.django_db
-def test_work_vacancy_with_pasted_text_has_a_description(client, user, work_vacancy, ai):
-    client.force_login(user)
-
-    response = post(client, work_vacancy, "analyze", vacancy_text="Pasted text")
-
-    assert response.context["no_description"] is False
-
-
-@pytest.mark.django_db
-def test_follow_up_works_with_the_same_pasted_text(client, user, vacancy, ai):
-    client.force_login(user)
-    post(client, vacancy, "analyze", vacancy_text="Same text")
-
-    post(client, vacancy, "ask", vacancy_text="Same text", question="Що таке ORM?")
-
-    assert ai.call_count == 2
-
-
-@pytest.mark.django_db
 def test_follow_up_is_refused_when_vacancy_text_changed(client, user, vacancy, ai):
     client.force_login(user)
     post(client, vacancy, "analyze", vacancy_text="First text")
@@ -309,18 +290,6 @@ def test_too_long_vacancy_text_is_rejected(client, user, vacancy, ai):
     ai.assert_not_called()
     assert remaining_requests(user) == AI_DAILY_LIMIT
 
-
-@pytest.mark.django_db
-def test_pasted_vacancy_text_is_used_without_loading_the_page(client, user, vacancy, ai, monkeypatch):
-    fetch = Mock(return_value=None)
-    monkeypatch.setattr(ai_service, "fetch_vacancy_text", fetch)
-    client.force_login(user)
-
-    response = post(client, vacancy, "analyze", vacancy_text="Pasted description of the job")
-
-    fetch.assert_not_called()
-    assert "Pasted description of the job" in ai.call_args.args[0][1]["content"]
-    assert response.context["no_description"] is False
 
 
 @pytest.mark.django_db
@@ -384,27 +353,6 @@ def test_follow_up_works_with_the_same_pasted_text(client, user, vacancy, ai):
     post(client, vacancy, "ask", vacancy_text="Same text", question="Що таке ORM?")
 
     assert ai.call_count == 2
-
-
-@pytest.mark.django_db
-def test_follow_up_is_refused_when_vacancy_text_changed(client, user, vacancy, ai):
-    client.force_login(user)
-    post(client, vacancy, "analyze", vacancy_text="First text")
-
-    post(client, vacancy, "ask", vacancy_text="Second text", question="Що таке ORM?")
-
-    assert ai.call_count == 1
-    assert remaining_requests(user) == AI_DAILY_LIMIT - 1  # the refused question is free
-
-
-@pytest.mark.django_db
-def test_too_long_vacancy_text_is_rejected(client, user, vacancy, ai):
-    client.force_login(user)
-
-    post(client, vacancy, "analyze", vacancy_text="x" * (MAX_VACANCY_TEXT + 1))
-
-    ai.assert_not_called()
-    assert remaining_requests(user) == AI_DAILY_LIMIT
 
 
 @pytest.mark.django_db

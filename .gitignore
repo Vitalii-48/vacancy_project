@@ -8,6 +8,8 @@ venv/
 
 staticfiles/
 
+tools/
+
 # Секрети та середовище
 .env
 

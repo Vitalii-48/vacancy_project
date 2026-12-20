@@ -1,3 +1,11 @@
+from datetime import timedelta
+
+
+# A "running" parse older than this is considered dead and gets closed.
+PARSE_STUCK_AFTER = timedelta(minutes=5)
+# Minimum pause between two runs of the same source.
+PARSE_COOLDOWN = timedelta(minutes=5)
+
 # Vacancies are collected over this many days
 DEFAULT_DAYS = 30
 

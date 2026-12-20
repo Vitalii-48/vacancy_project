@@ -1,19 +1,13 @@
 from datetime import timedelta
-from unittest.mock import Mock
-from urllib import request
 
 import pytest
 
 from django.contrib.auth import get_user_model
-from django.http import HttpResponseBadRequest
-from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.urls import reverse
 
-from jobs.exceptions import ParseNotAllowed
-from jobs.models import Vacancy, UserVacancy
+from jobs.models import Vacancy
 from jobs.services import set_vacancy_status
-from jobs.views import set_status
 
 User = get_user_model()
 

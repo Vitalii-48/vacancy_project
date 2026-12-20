@@ -9,7 +9,7 @@ from jobs.filters import is_junior_level, is_recent
 
 
 # The address already filters: remote jobs, IT category.
-URL = f"https://robota.ua/zapros/python/ukraine/params;scheduleIds=3;rubrics=1"
+URL = "https://robota.ua/zapros/python/ukraine/params;scheduleIds=3;rubrics=1"
 parsed_url = urlparse(URL)
 ROBOTA_BASE_URL = f"{parsed_url.scheme}://{parsed_url.netloc}"
 

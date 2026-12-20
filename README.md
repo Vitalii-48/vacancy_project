@@ -296,93 +296,112 @@ Dependencies go one way: `ai_helper` uses `jobs` and `accounts`, they know nothi
 
 ```
 vacancy_project/
-│
-├── jobs/                       # Vacancies and parsing
-│   ├── models.py               # Vacancy (with published_on), UserVacancy, ParseRun
-│   ├── sources.py              # Web and local source groups
-│   ├── queries.py              # Read queries, period filter
-│   ├── services.py             # Save vacancies, statuses, start parsing, run_now
-│   ├── filters.py              # Shared filter rules
-│   ├── constants.py
-│   ├── exceptions.py           # ParserError, ParseNotAllowed
-│   ├── admin.py                # User admin with counters
-│   ├── views.py                # Vacancy list, status buttons, parse buttons
-│   ├── management/commands/
-│   │   ├── run_web.py          # Run the web parsers (Jooble, DOU)
-│   │   ├── run_all.py          # Run all four parsers (needs Chrome, local only)
-│   │   ├── _runner.py          # Shared code of the two commands
-│   │   ├── run_bot.py          # Run the Telegram bot (polling, local only)
-│   │   └── set_webhook.py      # Tell Telegram the webhook address
-│   ├── migrations/             # Database migrations (keep them in git)
-│   └── parsers/
-│       ├── registry.py         # source -> parser
-│       ├── dou.py              # RSS feed (web)
-│       ├── jooble.py           # API (web)
-│       ├── work.py             # Selenium (local)
-│       ├── robota.py           # Playwright (local)
-│       └── indeed.py           # Not connected yet
-│
-├── ai_helper/                  # AI analysis of a vacancy
-│   ├── models.py               # AiUsage (daily counter)
-│   ├── limits.py               # Spend and refund the daily limit
-│   ├── client.py               # Groq client
-│   ├── service.py              # Prompt, vacancy text, chat state, charge and refund
-│   ├── page_text.py            # Safe loading of the vacancy page text
-│   ├── forms.py                # Resume, vacancy text and question forms
-│   ├── views.py                # AI page
-│   ├── urls.py
-│   ├── exceptions.py           # AIError, AIQuotaExceeded, AIChatError
-│   ├── constants.py            # Limits
-│   └── management/commands/
-│       └── check_ai.py         # Test message to the AI provider
-│
-├── accounts/                   # Registration, login, Telegram linking, profile
-│   ├── models.py               # TelegramLink, TelegramLinkToken, Profile
-│   ├── text.py                 # Cleaning of the resume text
-│   ├── services.py             # Link token, save and delete profile
-│   ├── queries.py              # Read queries
-│   ├── exceptions.py           # LinkError, ProfileError
+├── .github/
+│   └── workflows/
+│       └── ci.yml
+├── accounts/
+│   ├── __init__.py
+│   ├── admin.py
+│   ├── apps.py
+│   ├── exceptions.py
 │   ├── forms.py
-│   ├── views.py
-│   └── urls.py
-│
-├── telegram_bot/
-│   ├── bot.py                  # Bot, dispatcher, menu commands
-│   ├── views.py                # Webhook: takes updates from Telegram
-│   ├── callbacks.py            # Button data classes
-│   ├── keyboards.py            # Buttons
-│   ├── middlewares.py          # Finds the site user by Telegram ID
-│   ├── constants.py
-│   └── handlers/               # start, profile, vacancies
-│
-├── tests/                      # pytest tests (same structure as the code)
-│   ├── accounts/
-│   ├── ai_helper/              # test_ai, test_client, test_check_ai
-│   ├── bot/
-│   └── jobs/                   # test_filters, test_services, test_views, test_sources, test_commands, parsers/
-│
-├── templates/
-│   ├── base.html
-│   ├── accounts/               # register.html, login.html, telegram.html
-│   ├── ai_helper/analyze.html
-│   ├── jobs/vacancy_list.html
-│   └── admin/base_site.html
-│
-├── vacancy_project/            # Django project configuration
-│   ├── settings.py
-│   ├── settings_test.py        # Settings for tests (SQLite in memory)
+│   ├── models.py
+│   ├── queries.py
+│   ├── services.py
+│   ├── tests.py
+│   ├── text.py
 │   ├── urls.py
-│   ├── asgi.py                 # Used on Render (uvicorn)
+│   └── views.py
+├── ai_helper/
+│   ├── management/
+│   │   ├── commands/
+│   │   │   ├── __init__.py
+│   │   │   └── check_ai.py
+│   │   └── __init__.py
+│   ├── __init__.py
+│   ├── apps.py
+│   ├── client.py
+│   ├── constants.py
+│   ├── exceptions.py
+│   ├── forms.py
+│   ├── limits.py
+│   ├── models.py
+│   ├── page_text.py
+│   ├── service.py
+│   ├── urls.py
+│   └── views.py
+├── jobs/
+│   ├── management/
+│   │   ├── commands/
+│   │   │   ├── __init__.py
+│   │   │   ├── _runner.py
+│   │   │   ├── run_all.py
+│   │   │   └── run_web.py
+│   │   └── __init__.py
+│   ├── parsers/
+│   │   ├── __init__.py
+│   │   ├── dou.py
+│   │   ├── indeed.py
+│   │   ├── jooble.py
+│   │   ├── registry.py
+│   │   ├── robota.py
+│   │   └── work.py
+│   ├── __init__.py
+│   ├── constants.py
+│   ├── exceptions.py
+│   ├── filters.py
+│   ├── models.py
+│   ├── queries.py
+│   ├── services.py
+│   ├── sources.py
+│   └── views.py
+├── telegram_bot/
+│   ├── handlers/
+│   │   ├── __init__.py
+│   │   ├── profile.py
+│   │   ├── start.py
+│   │   └── vacancies.py
+│   ├── management/
+│   │   ├── commands/
+│   │   │   ├── __init__.py
+│   │   │   ├── run_bot.py
+│   │   │   └── set_webhook.py
+│   │   └── __init__.py
+│   ├── bot.py
+│   ├── callbacks.py
+│   ├── constants.py
+│   ├── keyboards.py
+│   ├── middlewares.py
+│   └── views.py
+├── templates/
+│   ├── accounts/
+│   │   ├── login.html
+│   │   ├── register.html
+│   │   └── telegram.html
+│   ├── admin/
+│   │   └── base_site.html
+│   ├── ai_helper/
+│   │   └── analyze.html
+│   ├── jobs/
+│   │   └── vacancy_list.html
+│   └── base.html
+├── vacancy_project/
+│   ├── __init__.py
+│   ├── admin.py
+│   ├── asgi.py
+│   ├── settings.py
+│   ├── settings_test.py
+│   ├── urls.py
 │   └── wsgi.py
-│
-├── .env                        # Real secrets (not in git)
-├── .env.example                # Placeholder secrets values
+├── .env.example
+├── .gitignore
+├── .python-version
 ├── manage.py
-├── pytest.ini                  # pytest settings
-├── requirements.txt
-├── requirements-dev.txt        # Packages for tests
-├── Procfile                    # Start command for Heroku-style hosts (Render uses its own Start Command)
-└── README.md
+├── Procfile
+├── pytest.ini
+├── README.md
+├── requirements-dev.txt
+└── requirements.txt
 ```
 
 ---

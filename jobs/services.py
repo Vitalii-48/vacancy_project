@@ -1,11 +1,11 @@
 import logging
 import threading
-from datetime import timedelta, datetime
+from datetime import timedelta
 
 from django.db import IntegrityError, connection, transaction
 from django.utils import timezone
 
-from .constants import  CLEANUP_DAYS, DEFAULT_DAYS
+from .constants import CLEANUP_DAYS, DEFAULT_DAYS, PARSE_COOLDOWN, PARSE_STUCK_AFTER
 from .exceptions import ParseNotAllowed, ParserError
 from .models import ParseRun, UserVacancy, Vacancy
 from .parsers.registry import ALL_PARSERS, WEB_PARSERS
@@ -19,9 +19,6 @@ STATUS_FIELDS = {
     "irrelevant": {"applied": False, "is_irrelevant": True},
     "reset": {"applied": False, "is_irrelevant": False},
 }
-
-# Ttime for parser to work.
-PARSE_TIMEOUT = timedelta(minutes=5)
 
 
 @transaction.atomic
@@ -77,7 +74,7 @@ def _close_stuck_runs(source: str) -> None:
     closed = ParseRun.objects.filter(
         source=source,
         status=ParseRun.Status.RUNNING,
-        created_at__lt=now - PARSE_TIMEOUT,
+        created_at__lt=now - PARSE_STUCK_AFTER,
     ).update(status=ParseRun.Status.FAILED, error="Timed out", finished_at=now)
     if closed:
         logger.warning("Closed stuck run(s) of %s", source)
@@ -97,8 +94,8 @@ def start_parse(user, source: str) -> ParseRun:
     # The last run of this source must be old enough.
     now = timezone.now()
     last = ParseRun.objects.filter(source=source).first()
-    if last and last.created_at > now - PARSE_TIMEOUT:
-        seconds = (last.created_at + PARSE_TIMEOUT - now).total_seconds()
+    if last and last.created_at > now - PARSE_STUCK_AFTER:
+        seconds = (last.created_at + PARSE_COOLDOWN - now).total_seconds()
         raise ParseNotAllowed(
             f"Це джерело вже запускали нещодавно. Спробуйте через {int(seconds // 60 + 1)} хв."
         )
