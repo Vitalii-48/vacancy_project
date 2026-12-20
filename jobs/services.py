@@ -179,8 +179,8 @@ def start_parse_all(user) -> tuple[list[str], list[str]]:
 
 def delete_old_vacancies(days: int = CLEANUP_DAYS) -> int:
     """Delete old vacancies that no user applied to. Return how many."""
-    if days <= max(DEFAULT_DAYS):
-        raise ValueError(f"days must be greater than {max(DEFAULT_DAYS)}")
+    if days <= DEFAULT_DAYS:
+        raise ValueError(f"days must be greater than  {DEFAULT_DAYS}")
 
     cutoff = timezone.now() - timedelta(days=days)
     _, details = (

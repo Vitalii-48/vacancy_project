@@ -1,11 +1,12 @@
-from datetime import date
+from datetime import date,timedelta
 from unittest.mock import Mock
 
 import pytest
 from django.contrib.auth import get_user_model
+from django.utils import timezone
 
 from jobs import services
-from jobs.constants import DEFAULT_DAYS
+from jobs.constants import CLEANUP_DAYS, DEFAULT_DAYS
 from jobs.exceptions import ParseNotAllowed, ParserError
 from jobs.models import Vacancy, UserVacancy, ParseRun
 from jobs.services import (
@@ -244,6 +245,40 @@ class TestDeleteVacancies:
         _execute_run(run.pk)
 
         cleanup.assert_called_once()
+
+
+@pytest.mark.django_db
+class TestDeleteOldVacancies:
+    @staticmethod
+    def _make(link, age_days):
+        """Create a vacancy that was saved `age_days` days ago."""
+        vacancy = Vacancy.objects.create(title="t", company="c", link=link, source=DOU)
+        # auto_now_add cannot be set in create(), so move the date with update().
+        Vacancy.objects.filter(pk=vacancy.pk).update(
+            created_at=timezone.now() - timedelta(days=age_days)
+        )
+        return vacancy
+
+    def test_deletes_only_old_vacancies(self):
+        old = self._make("https://x.com/old", CLEANUP_DAYS + 1)
+        fresh = self._make("https://x.com/fresh", 1)
+
+        deleted = services.delete_old_vacancies()
+
+        assert deleted == 1
+        assert not Vacancy.objects.filter(pk=old.pk).exists()
+        assert Vacancy.objects.filter(pk=fresh.pk).exists()
+
+    def test_keeps_old_vacancy_with_applied_status(self, user):
+        old = self._make("https://x.com/applied", CLEANUP_DAYS + 1)
+        UserVacancy.objects.create(user=user, vacancy=old, applied=True)
+
+        assert services.delete_old_vacancies() == 0
+        assert Vacancy.objects.filter(pk=old.pk).exists()
+
+    def test_refuses_period_shorter_than_site_period(self):
+        with pytest.raises(ValueError):
+            services.delete_old_vacancies(days=DEFAULT_DAYS)
 
 
 class TestRunNow:
