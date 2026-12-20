@@ -16,6 +16,56 @@ MAX_BYTES = 1_000_000
 MAX_REDIRECTS = 3
 MIN_CHARS = 200  # shorter text is treated as "no description"
 MAX_CHARS = 6000  # keeps the AI prompt small
+# Block with the description, per site. If the block is not found (the site changed
+# its layout), the text of the whole page is used.
+DESCRIPTION_SELECTORS = {
+    "dou.ua": "div.b-typo.vacancy-section",
+}
+
+# Tags that start a new line in the text. Inline tags (<b>, <a>) do not break a sentence.
+BLOCK_TAGS = ["p", "li", "div", "br", "h1", "h2", "h3", "h4", "h5", "h6", "tr", "ul", "ol"]
+
+
+def _selector_for(url: str) -> str | None:
+    host = (urlparse(url).hostname or "").lower()
+    for domain, selector in DESCRIPTION_SELECTORS.items():
+        if host == domain or host.endswith("." + domain):
+            return selector
+    return None
+
+
+def _node_text(node) -> str:
+    """Text of a node: one line per block (paragraph, list item), no empty lines."""
+    for tag in node.find_all(BLOCK_TAGS):
+        tag.insert_before("\n")
+        tag.append("\n")
+    lines = (" ".join(line.split()) for line in node.get_text().splitlines())
+    return "\n".join(line for line in lines if line)
+
+
+def fetch_vacancy_text(url: str) -> str | None:
+    """Plain text of the vacancy page, or None if it cannot be loaded."""
+    try:
+        html = _download(url)
+    except (requests.RequestException, ValueError) as e:
+        logger.warning("Vacancy page not loaded: %s", type(e).__name__)
+        return None
+
+    soup = BeautifulSoup(html, "html.parser")
+    for tag in soup(["script", "style", "noscript", "svg", "nav", "header", "footer", "form"]):
+        tag.decompose()
+
+    # Take only the block with the description when we know it for this site.
+    selector = _selector_for(url)
+    node = soup.select_one(selector) if selector else None
+    if selector and node is None:
+        logger.warning("Description block not found, using the whole page")
+
+    text = _node_text(node or soup)
+    if len(text) < MIN_CHARS:
+        logger.warning("Vacancy page has no usable text")
+        return None
+    return text[:MAX_CHARS]
 
 
 def _is_allowed(url: str) -> bool:
@@ -50,18 +100,3 @@ def _download(url: str) -> bytes:
                 chunks.append(chunk)
             return b"".join(chunks)
     raise ValueError("too many redirects")
-
-
-def fetch_vacancy_text(url: str) -> str | None:
-    """Plain text of the vacancy page, or None if it cannot be loaded."""
-    try:
-        html = _download(url)
-    except (requests.RequestException, ValueError) as e:
-        logger.warning("Vacancy page not loaded: %s", type(e).__name__)
-        return None
-
-    soup = BeautifulSoup(html, "html.parser")
-    for tag in soup(["script", "style", "noscript", "svg", "nav", "header", "footer", "form"]):
-        tag.decompose()
-    text = " ".join(soup.get_text(" ", strip=True).split())
-    return text[:MAX_CHARS] if len(text) >= MIN_CHARS else None

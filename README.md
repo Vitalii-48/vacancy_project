@@ -83,6 +83,8 @@ attention to, hard terms in simple words. The AI only advises: the user decides 
 - Work.ua and Jooble block plain requests (403), so the site does not even try: the user pastes the text.
 - "Проаналізувати" never loads a page: it uses the text from the field.
 - The page is loaded only from our own link (allowed domains, redirects are checked, size and time are limited).
+- For DOU.ua only the block with the description is taken (not the menu, other vacancies or login forms),
+  and the line breaks are kept. If the block is not found, the text of the whole page is used.
 
 **When a follow-up is refused (and costs nothing)**
 - The resume text changed after the analysis.
