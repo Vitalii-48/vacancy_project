@@ -59,6 +59,7 @@ Live site: [https://vacancy-project.onrender.com/](https://vacancy-project.onren
   cannot go over the limit. A request is given back if the AI fails.
 - Email, phone numbers and @handles are removed from the saved profile text on the server.
 - AI errors are shown to the user in one short line. Details go to the log only.
+- In production every `http://` request is redirected to `https://`, cookies are secure-only and HSTS is on.
 
 ---
 
@@ -70,10 +71,12 @@ attention to, hard terms in simple words. The AI only advises: the user decides 
 - The user pastes the resume text (max 1000 characters, no phone or email) and presses "Проаналізувати".
   Up to 3 follow-up questions per analysis.
 - Every analysis and every follow-up takes 1 request from the daily limit (25).
-- The profile (cleaned resume text) can be saved, updated and deleted. It is the only thing stored.
-  The profile is always taken from `request.user`, never from the form.
-- The conversation lives in the Django session and is erased when the page is opened again or a new
-  analysis starts. AI answers are never saved in our own tables.
+- The profile (cleaned resume text) can be saved, updated and deleted. It is the only thing
+  saved permanently. The profile is always taken from `request.user`, never from the form.
+- The conversation (resume text, questions and AI answers) is kept temporarily in the Django
+  session, which is the database table `django_session`. It is erased when the page is opened
+  again, when a new analysis starts, or when the user logs out. Expired sessions are removed by
+  `clearsessions` (see "Maintenance"). AI answers are never saved in the vacancy or profile tables.
 
 **Vacancy text**
 - When the page opens, the vacancy text is loaded automatically (DOU.ua only) and put into the field
@@ -96,7 +99,7 @@ In all these cases the user presses "Проаналізувати" again.
 **Answers and errors**
 - The prompt asks for short plain-text answers (under 200 words, no markdown, no repeats).
 - If the model ran out of tokens, the answer gets a note "Відповідь обрізано через ліміт довжини".
-- If Groq is overloaded (429), the user sees a separate message, and the spent request is given back.
+- If the AI provider is overloaded (429), the user sees a separate message, and the spent request is given back.
 - The AI form blocks a double submit, so a double click does not spend two requests.
 
 **Security**
@@ -104,8 +107,8 @@ In all these cases the user presses "Проаналізувати" again.
   inside them, and `<` `>` are escaped.
 - The API key is only in `.env` and in Render, never in git.
 
-Provider: any OpenAI-compatible API (default: Groq). 
-To change the provider, set AI_BASE_URL, AI_MODEL and AI_API_KEY in .env, no code changes.
+Provider: any OpenAI-compatible API (default: Groq, `openai` package). To change the provider,
+set `AI_BASE_URL`, `AI_MODEL` and `AI_API_KEY` in `.env`. No code changes are needed.
 
 ---
 
@@ -114,14 +117,9 @@ To change the provider, set AI_BASE_URL, AI_MODEL and AI_API_KEY in .env, no cod
 ### 1. Install
 
 ```bash
-pip install -r requirements.txt
+pip install -r requirements.txt         # the website (this is what Render installs)
+pip install -r requirements-local.txt   # + packages for Work.ua and Robota.ua parsers (local only)
 ```
-
-For local startup
-```bash
-pip install -r requirements-local.txt
-```
-
 
 ### 2. Create your `.env` file
 
@@ -191,7 +189,7 @@ In the bot, local sources have an info button instead of "refresh", and the vaca
 ### 9. Maintenance
 
 ```bash
-python manage.py clearsessions   # removes old sessions (the AI chat is stored there)
+python manage.py clearsessions   # removes expired sessions (the AI chat is kept there); run it about once a week
 ```
 
 ---
@@ -215,7 +213,7 @@ On Render, set the same environment variables in the service's **Environment** s
 See `.env.example` for the complete list of required and optional variables.
 The AI limits are constants in `ai_helper/constants.py` (`AI_DAILY_LIMIT`, `AI_MAX_FOLLOWUPS`,
 `AI_MAX_TOKENS`, `MAX_VACANCY_TEXT`). A reasoning model spends part of `AI_MAX_TOKENS` on thinking,
-so keep it high. Free Groq limits can change, so check them in the Groq console.
+so keep it high. Free limits of the AI provider can change, so check them in its console.
 
 ---
 
@@ -230,7 +228,7 @@ pip install -r requirements-dev.txt
 python -m pytest
 ```
 
-Create a .env file before running tests. See .env.example for the required variables.
+The tests need the required variables from `.env.example` (real or fake values: CI uses fake ones).
 
 Tests mirror the project structure: `jobs/` is tested in `tests/jobs/`, `accounts/` in `tests/accounts/`,
 `ai_helper/` in `tests/ai_helper/`.
@@ -240,13 +238,14 @@ Tests mirror the project structure: `jobs/` is tested in `tests/jobs/`, `account
 | Filters (junior level, Python, date) | `tests/jobs/test_filters.py` |
 | Parsers (DOU, Jooble, Work.ua) | `tests/jobs/parsers/` |
 | Source groups (web and local) | `tests/jobs/test_sources.py` |
-| Services (save vacancies and dates, statuses, start parsing, pause, `run_now`) | `tests/jobs/test_services.py` |
+| Services (save vacancies and dates, statuses, start parsing, pause, `run_now`, cleanup of old vacancies) | `tests/jobs/test_services.py` |
 | Commands (`run_web`, `run_all`) | `tests/jobs/test_commands.py` |
 | Vacancy views (list, period filter, dates, status buttons, safe redirect, local sources) | `tests/jobs/test_views.py` |
 | AI helper (text cleaning, daily limit, analysis, vacancy text, follow-ups, profile) | `tests/ai_helper/test_ai.py` |
-| AI client (answer, cut answer, 429, hidden errors) | `tests/ai_helper/test_client.py` |
+| AI client (answer, cut answer, 429, hidden errors, `AI_BASE_URL`) | `tests/ai_helper/test_client.py` |
 | `check_ai` command | `tests/ai_helper/test_check_ai.py` |
 | Registration (form and views) | `tests/accounts/test_forms.py`, `tests/accounts/test_views.py` |
+| User admin (counters and sorting) | `tests/accounts/test_admin.py` |
 | Telegram linking (token, confirm, unlink, queries) | `tests/accounts/test_telegram_link.py` |
 | Telegram page on the site (access, token creation, unlink) | `tests/accounts/test_telegram_connect_view.py` |
 | Bot middleware, keyboards, webhook | `tests/bot/` |
@@ -269,8 +268,6 @@ Each layer does one job:
 | Queries | `jobs/queries.py` | Read data: the list with status and period filters, sources, last run. |
 | Services | `jobs/services.py` | Change data: save vacancies and dates, set statuses, start parsing (`start_parse`, `run_now`). Uses transactions. |
 | Models | `jobs/models.py` | `Vacancy`, `UserVacancy`, `ParseRun`. |
-| Constants | `jobs/constants.py`, `ai_helper/constants.py` | Numbers and limits in one place (days, pauses, AI limits). No magic numbers in the code. |
-| Admin | `accounts/admin.py` | The user list with counters, editing users. |
 | Views | `jobs/views.py`, `accounts/views.py`, `ai_helper/views.py` | Take a request, return a page. No business logic. |
 | Errors | `jobs/exceptions.py`, `accounts/exceptions.py`, `ai_helper/exceptions.py` | Short errors whose text is safe to show to the user. |
 | AI client | `ai_helper/client.py` | Talks to any OpenAI-compatible provider (`AI_BASE_URL`). Any provider error becomes a short `AIError`. |
@@ -278,10 +275,14 @@ Each layer does one job:
 | AI limit | `ai_helper/limits.py` | Atomic daily counter (`AiUsage`). |
 | Vacancy text | `ai_helper/page_text.py` | Loads a vacancy page by our own link (allowed domains, timeout, size limit). |
 | Profile | `accounts/models.py`, `accounts/text.py` | Saved resume text and its cleaning. |
-| Bot | `telegram_bot/` | Telegram interface (aiogram) and its commands `run_bot`, `set_webhook`. Handlers call the same queries and services as the site. |
+| Bot | `telegram_bot/` | Telegram interface (aiogram) and its commands `run_bot` and `set_webhook`. Handlers call the same queries and services as the site. |
 | Account linking | `accounts/services.py` | One-time token links a Telegram ID to a site account. |
+| Constants | `jobs/constants.py`, `ai_helper/constants.py` | Numbers and limits in one place (days, pauses, AI limits). No magic numbers in the code. |
+| Admin | `accounts/admin.py` | The user list with counters, editing users. |
 
-Dependencies go one way: `ai_helper` uses `jobs` and `accounts`; `telegram_bot` uses `jobs` and `accounts`. `jobs` and `accounts` know nothing about `ai_helper` or `telegram_bot`.
+Dependencies go one way: `ai_helper` uses `jobs` and `accounts`; `telegram_bot` uses `jobs` and `accounts`.
+`jobs` and `accounts` know nothing about `ai_helper` or `telegram_bot`.
+
 ### Filters
 
 - Parsers keep only vacancies from the last 30 days.
@@ -304,112 +305,97 @@ Dependencies go one way: `ai_helper` uses `jobs` and `accounts`; `telegram_bot` 
 
 ```
 vacancy_project/
-├── .github/
-│   └── workflows/
-│       └── ci.yml
-├── accounts/
-│   ├── __init__.py
-│   ├── admin.py
-│   ├── apps.py
-│   ├── exceptions.py
-│   ├── forms.py
-│   ├── models.py
-│   ├── queries.py
-│   ├── services.py
-│   ├── tests.py
-│   ├── text.py
-│   ├── urls.py
-│   └── views.py
-├── ai_helper/
-│   ├── management/
-│   │   ├── commands/
-│   │   │   ├── __init__.py
-│   │   │   └── check_ai.py
-│   │   └── __init__.py
-│   ├── __init__.py
-│   ├── apps.py
-│   ├── client.py
+│
+├── jobs/                       # Vacancies and parsing
+│   ├── models.py               # Vacancy (with published_on), UserVacancy, ParseRun
+│   ├── sources.py              # Web and local source groups
+│   ├── queries.py              # Read queries, period filter
+│   ├── services.py             # Save vacancies, statuses, start parsing, run_now
+│   ├── filters.py              # Shared filter rules
 │   ├── constants.py
-│   ├── exceptions.py
-│   ├── forms.py
-│   ├── limits.py
-│   ├── models.py
-│   ├── page_text.py
-│   ├── service.py
+│   ├── exceptions.py           # ParserError, ParseNotAllowed
+│   ├── views.py                # Vacancy list, status buttons, parse buttons
+│   ├── management/commands/
+│   │   ├── run_web.py          # Run the web parsers (Jooble, DOU)
+│   │   ├── run_all.py          # Run all four parsers (needs Chrome, local only)
+│   │   └── _runner.py          # Shared code of the two commands
+│   ├── migrations/             # Database migrations (keep them in git)
+│   └── parsers/
+│       ├── registry.py         # source -> parser
+│       ├── dou.py              # RSS feed (web)
+│       ├── jooble.py           # API (web)
+│       ├── work.py             # Selenium (local)
+│       ├── robota.py           # Playwright (local)
+│       └── indeed.py           # Not connected yet
+│
+├── ai_helper/                  # AI analysis of a vacancy
+│   ├── models.py               # AiUsage (daily counter)
+│   ├── limits.py               # Spend and refund the daily limit
+│   ├── client.py               # OpenAI-compatible client (Groq by default)
+│   ├── service.py              # Prompt, vacancy text, chat state, charge and refund
+│   ├── page_text.py            # Safe loading of the vacancy page text
+│   ├── forms.py                # Resume, vacancy text and question forms
+│   ├── views.py                # AI page
 │   ├── urls.py
-│   └── views.py
-├── jobs/
-│   ├── management/
-│   │   ├── commands/
-│   │   │   ├── __init__.py
-│   │   │   ├── _runner.py
-│   │   │   ├── run_all.py
-│   │   │   └── run_web.py
-│   │   └── __init__.py
-│   ├── parsers/
-│   │   ├── __init__.py
-│   │   ├── dou.py
-│   │   ├── jooble.py
-│   │   ├── registry.py
-│   │   ├── robota.py
-│   │   └── work.py
-│   ├── __init__.py
-│   ├── constants.py
-│   ├── exceptions.py
-│   ├── filters.py
-│   ├── models.py
-│   ├── queries.py
-│   ├── services.py
-│   ├── sources.py
-│   └── views.py
+│   ├── exceptions.py           # AIError, AIQuotaExceeded, AIChatError
+│   ├── constants.py            # Limits
+│   └── management/commands/
+│       └── check_ai.py         # Test message to the AI provider
+│
+├── accounts/                   # Registration, login, Telegram linking, profile
+│   ├── models.py               # TelegramLink, TelegramLinkToken, Profile
+│   ├── admin.py                # User admin with counters
+│   ├── text.py                 # Cleaning of the resume text
+│   ├── services.py             # Link token, save and delete profile
+│   ├── queries.py              # Read queries
+│   ├── exceptions.py           # LinkError, ProfileError
+│   ├── forms.py
+│   ├── views.py
+│   └── urls.py
+│
 ├── telegram_bot/
-│   ├── handlers/
-│   │   ├── __init__.py
-│   │   ├── profile.py
-│   │   ├── start.py
-│   │   └── vacancies.py
-│   ├── management/
-│   │   ├── commands/
-│   │   │   ├── __init__.py
-│   │   │   ├── run_bot.py
-│   │   │   └── set_webhook.py
-│   │   └── __init__.py
-│   ├── bot.py
-│   ├── callbacks.py
+│   ├── bot.py                  # Bot, dispatcher, menu commands
+│   ├── views.py                # Webhook: takes updates from Telegram
+│   ├── callbacks.py            # Button data classes
+│   ├── keyboards.py            # Buttons
+│   ├── middlewares.py          # Finds the site user by Telegram ID
 │   ├── constants.py
-│   ├── keyboards.py
-│   ├── middlewares.py
-│   └── views.py
+│   ├── handlers/               # start, profile, vacancies
+│   └── management/commands/
+│       ├── run_bot.py          # Run the Telegram bot (polling, local only)
+│       └── set_webhook.py      # Tell Telegram the webhook address
+│
+├── tests/                      # pytest tests (same structure as the code)
+│   ├── accounts/               # test_admin, test_forms, test_views, test_telegram_*
+│   ├── ai_helper/              # test_ai, test_client, test_check_ai
+│   ├── bot/
+│   └── jobs/                   # test_filters, test_services, test_views, test_sources, test_commands, parsers/
+│
 ├── templates/
-│   ├── accounts/
-│   │   ├── login.html
-│   │   ├── register.html
-│   │   └── telegram.html
-│   ├── admin/
-│   │   └── base_site.html
-│   ├── ai_helper/
-│   │   └── analyze.html
-│   ├── jobs/
-│   │   └── vacancy_list.html
-│   └── base.html
-├── vacancy_project/
-│   ├── __init__.py
-│   ├── admin.py
-│   ├── asgi.py
+│   ├── base.html
+│   ├── accounts/               # register.html, login.html, telegram.html
+│   ├── ai_helper/analyze.html
+│   ├── jobs/vacancy_list.html
+│   └── admin/base_site.html
+│
+├── vacancy_project/            # Django project configuration
 │   ├── settings.py
-│   ├── settings_test.py
+│   ├── settings_test.py        # Settings for tests (SQLite in memory)
 │   ├── urls.py
+│   ├── asgi.py                 # Used on Render (uvicorn)
 │   └── wsgi.py
-├── .env.example
-├── .gitignore
-├── .python-version
+│
+├── .env                        # Real secrets (not in git)
+├── .env.example                # Placeholder secrets values
 ├── manage.py
-├── Procfile
-├── pytest.ini
-├── README.md
-├── requirements-dev.txt
-├── requirements-local.txt
-└── requirements.txt
+├── tools/
+│   └── project_tree.py         # Prints the project tree for this README
+├── pytest.ini                  # pytest settings
+├── requirements.txt            # Packages for the website (Render)
+├── requirements-local.txt      # + packages for the local parsers (Work.ua, Robota.ua)
+├── requirements-dev.txt        # + packages for tests and linting
+├── Procfile                    # Start command for Heroku-style hosts (Render uses its own Start Command)
+└── README.md
 ```
 
 ---
@@ -431,8 +417,9 @@ vacancy_project/
 - Keyword filters cannot read the full text of a vacancy.
 - Parsing from the site runs in a background thread. A server restart can interrupt a run
   (such a run is closed automatically after 5 minutes).
-- The AI chat is kept in the session table. Run `python manage.py clearsessions` from time to time.
-- A free Groq plan has limits that can change.
+- The AI chat is kept temporarily in the session table (`django_session`) until the user logs out,
+  opens the page again, or the session expires. Run `python manage.py clearsessions` from time to time.
+- A free plan of the AI provider (Groq by default) has limits that can change.
 
 ---
 
@@ -466,9 +453,15 @@ Set these in the Render dashboard (Environment). Never put real values in git.
 
 `V_SECRET_KEY`, `DEBUG` (`False`), `ALLOWED_HOSTS`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT`,
 `JOOBLE_API_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, `TELEGRAM_WEBHOOK_SECRET`,
-`AI_API_KEY`, `AI_BASE_URL`, `AI_MODEL` (optional: `AI_TIMEOUT`)
+`AI_API_KEY`, `AI_MODEL` (optional: `AI_BASE_URL`, `AI_TIMEOUT`, `SECURE_HSTS_SECONDS`)
 
-With `DEBUG=False` the site trusts the `X-Forwarded-Proto` header of the Render proxy and uses secure cookies.
+With `DEBUG=False` the site trusts the `X-Forwarded-Proto` header of the Render proxy, uses secure cookies,
+redirects `http://` to `https://` (except `/ping/`) and sends the HSTS header.
+
+HSTS makes browsers remember "https only", and this is hard to undo. The default is 1 hour (`3600`).
+When everything works, raise it with the variable `SECURE_HSTS_SECONDS` (for example `2592000` is 30 days).
+`includeSubdomains` and `preload` are off on purpose: `onrender.com` is a shared domain.
+Check the settings before a deploy (with `DEBUG=False`): `python manage.py check --deploy`.
 
 ### Telegram webhook
 
