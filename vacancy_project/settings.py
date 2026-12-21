@@ -124,7 +124,15 @@ if not DEBUG:
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
-
+    # Send every http:// request to https://. The health check URL stays open.
+    SECURE_SSL_REDIRECT = True
+    SECURE_REDIRECT_EXEMPT = [r"^ping/$"]
+    # HSTS: browsers remember "https only". Start with 1 hour, raise it step by step.
+    # No includeSubdomains / preload: onrender.com is a shared domain.
+    SECURE_HSTS_SECONDS = config("SECURE_HSTS_SECONDS", default=3600, cast=int)
+    # Known and accepted: onrender.com is a shared domain, so no includeSubdomains / preload.
+    SILENCED_SYSTEM_CHECKS = ["security.W005", "security.W021"]
+    
 # Logging
 LOGGING = {
     "version": 1,
