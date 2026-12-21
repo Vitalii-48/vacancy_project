@@ -104,7 +104,8 @@ In all these cases the user presses "Проаналізувати" again.
   inside them, and `<` `>` are escaped.
 - The API key is only in `.env` and in Render, never in git.
 
-Provider: Groq (`groq` package). To change the provider, edit only `ai_helper/client.py`.
+Provider: any OpenAI-compatible API (default: Groq). 
+To change the provider, set AI_BASE_URL, AI_MODEL and AI_API_KEY in .env, no code changes.
 
 ---
 
@@ -262,24 +263,25 @@ Each layer does one job:
 | Layer | File | Job |
 |---|---|---|
 | Parsers | `jobs/parsers/*.py` | Get raw vacancies from a site (with the publication date). They never write to the database. |
-| Registry | `jobs/parsers/registry.py` | Maps a source to its parser: `WEB_PARSERS`, `LOCAL_PARSERS`, `ALL_PARSERS`. |
+| Registry | `jobs/parsers/registry.py` | Maps a source to its parser: `WEB_PARSERS`, `LOCAL_PARSERS`, `ALL_PARSERS`. Local parsers are imported only when they run, so the website needs no browser packages. |
 | Sources | `jobs/sources.py` | Which source is web and which is local (names only, no heavy imports). |
 | Filters | `jobs/filters.py` | Shared rules: how old, junior or not, Python or not. |
 | Queries | `jobs/queries.py` | Read data: the list with status and period filters, sources, last run. |
 | Services | `jobs/services.py` | Change data: save vacancies and dates, set statuses, start parsing (`start_parse`, `run_now`). Uses transactions. |
 | Models | `jobs/models.py` | `Vacancy`, `UserVacancy`, `ParseRun`. |
+| Constants | `jobs/constants.py`, `ai_helper/constants.py` | Numbers and limits in one place (days, pauses, AI limits). No magic numbers in the code. |
+| Admin | `accounts/admin.py` | The user list with counters, editing users. |
 | Views | `jobs/views.py`, `accounts/views.py`, `ai_helper/views.py` | Take a request, return a page. No business logic. |
 | Errors | `jobs/exceptions.py`, `accounts/exceptions.py`, `ai_helper/exceptions.py` | Short errors whose text is safe to show to the user. |
-| AI client | `ai_helper/client.py` | Talks to Groq. Any provider error becomes a short `AIError`. |
+| AI client | `ai_helper/client.py` | Talks to any OpenAI-compatible provider (`AI_BASE_URL`). Any provider error becomes a short `AIError`. |
 | AI service | `ai_helper/service.py` | Builds the prompt, chooses the vacancy text, spends and refunds the daily limit, keeps the chat state. |
 | AI limit | `ai_helper/limits.py` | Atomic daily counter (`AiUsage`). |
 | Vacancy text | `ai_helper/page_text.py` | Loads a vacancy page by our own link (allowed domains, timeout, size limit). |
 | Profile | `accounts/models.py`, `accounts/text.py` | Saved resume text and its cleaning. |
-| Bot | `telegram_bot/` | Telegram interface (aiogram). Handlers call the same queries and services as the site. |
+| Bot | `telegram_bot/` | Telegram interface (aiogram) and its commands `run_bot`, `set_webhook`. Handlers call the same queries and services as the site. |
 | Account linking | `accounts/services.py` | One-time token links a Telegram ID to a site account. |
 
-Dependencies go one way: `ai_helper` uses `jobs` and `accounts`, they know nothing about `ai_helper`.
-
+Dependencies go one way: `ai_helper` uses `jobs` and `accounts`; `telegram_bot` uses `jobs` and `accounts`. `jobs` and `accounts` know nothing about `ai_helper` or `telegram_bot`.
 ### Filters
 
 - Parsers keep only vacancies from the last 30 days.
@@ -464,7 +466,7 @@ Set these in the Render dashboard (Environment). Never put real values in git.
 
 `V_SECRET_KEY`, `DEBUG` (`False`), `ALLOWED_HOSTS`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT`,
 `JOOBLE_API_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, `TELEGRAM_WEBHOOK_SECRET`,
-`AI_API_KEY`, `AI_MODEL` (optional: `AI_TIMEOUT`)
+`AI_API_KEY`, `AI_BASE_URL`, `AI_MODEL` (optional: `AI_TIMEOUT`)
 
 With `DEBUG=False` the site trusts the `X-Forwarded-Proto` header of the Render proxy and uses secure cookies.
 

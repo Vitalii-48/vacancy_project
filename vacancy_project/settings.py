@@ -16,8 +16,9 @@ TELEGRAM_BOT_USERNAME = config("TELEGRAM_BOT_USERNAME", default="")
 TELEGRAM_BOT_TOKEN = config("TELEGRAM_BOT_TOKEN", default="")
 TELEGRAM_WEBHOOK_SECRET = config("TELEGRAM_WEBHOOK_SECRET", default="")
 
-# AI provider (Groq). The model has no default on purpose.
+# AI provider with an OpenAI-compatible API (default: Groq). The model has no default on purpose.
 AI_API_KEY = config("AI_API_KEY", default="")
+AI_BASE_URL = config("AI_BASE_URL", default="https://api.groq.com/openai/v1")
 AI_MODEL = config("AI_MODEL", default="")
 AI_TIMEOUT = config("AI_TIMEOUT", default=30, cast=int)
 

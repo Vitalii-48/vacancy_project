@@ -2,6 +2,7 @@ import logging
 
 from django.conf import settings
 from groq import Groq, GroqError, RateLimitError
+from openai import OpenAI, OpenAIError, RateLimitError
 
 from .constants import AI_MAX_TOKENS
 from .exceptions import AIError
@@ -14,13 +15,14 @@ BUSY = "AI зараз перевантажений. Спробуйте за хв
 
 
 def ask_ai(messages: list[dict]) -> str:
-    """Send the chat to Groq. Any problem becomes a short AIError."""
+    """Send the chat to the AI provider. Any problem becomes a short AIError."""
     if not (settings.AI_API_KEY and settings.AI_MODEL):
         logger.error("AI is not configured (AI_API_KEY / AI_MODEL)")
         raise AIError(UNAVAILABLE)
 
-    client = Groq(
+    client = OpenAI(
         api_key=settings.AI_API_KEY,
+        base_url=settings.AI_BASE_URL,
         timeout=settings.AI_TIMEOUT,
         max_retries=1,
     )
@@ -34,7 +36,7 @@ def ask_ai(messages: list[dict]) -> str:
     except RateLimitError:
         logger.warning("AI rate limit reached")
         raise AIError(BUSY) from None
-    except GroqError:
+    except OpenAIError:
         # Details go to the log only. The user sees a short text.
         logger.exception("AI request failed")
         raise AIError(UNAVAILABLE) from None
