@@ -45,7 +45,7 @@ def test_base_url_is_passed_to_the_client(monkeypatch):
 
     assert received["base_url"] == "https://api.example.com/v1"
 
-    
+
 def test_returns_the_clean_answer(monkeypatch):
     use_fake_openai(monkeypatch, Mock(return_value=make_response("  Привіт  ")))
 
@@ -67,13 +67,13 @@ def test_empty_answer_is_an_error(monkeypatch):
 
 def test_not_configured_does_not_call_the_provider(settings, monkeypatch):
     settings.AI_MODEL = ""
-    groq = Mock()
-    monkeypatch.setattr(client_module, "OpenAI", groq)
+    provider = Mock()
+    monkeypatch.setattr(client_module, "OpenAI", provider)
 
     with pytest.raises(AIError):
         ask_ai(MESSAGES)
 
-    groq.assert_not_called()
+    provider.assert_not_called()
 
 
 def test_provider_error_is_hidden_from_the_user(monkeypatch):

@@ -1,7 +1,6 @@
 import logging
 
 from django.conf import settings
-from groq import Groq, GroqError, RateLimitError
 from openai import OpenAI, OpenAIError, RateLimitError
 
 from .constants import AI_MAX_TOKENS
@@ -20,6 +19,7 @@ def ask_ai(messages: list[dict]) -> str:
         logger.error("AI is not configured (AI_API_KEY / AI_MODEL)")
         raise AIError(UNAVAILABLE)
 
+    # OpenAI-compatible API: Groq, OpenRouter and others differ only by AI_BASE_URL.
     client = OpenAI(
         api_key=settings.AI_API_KEY,
         base_url=settings.AI_BASE_URL,
