@@ -1,5 +1,6 @@
 # Everything for development and tests.
 -r requirements-local.txt
+httpx
 pytest
 pytest-django
 ruff
