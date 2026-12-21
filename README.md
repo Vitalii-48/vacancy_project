@@ -116,6 +116,12 @@ Provider: Groq (`groq` package). To change the provider, edit only `ai_helper/cl
 pip install -r requirements.txt
 ```
 
+For local startup
+```bash
+pip install -r requirements-local.txt
+```
+
+
 ### 2. Create your `.env` file
 
 Copy the example file and fill in your own values (see "Configuration" below):
@@ -341,7 +347,6 @@ vacancy_project/
 │   ├── parsers/
 │   │   ├── __init__.py
 │   │   ├── dou.py
-│   │   ├── indeed.py
 │   │   ├── jooble.py
 │   │   ├── registry.py
 │   │   ├── robota.py
@@ -401,6 +406,7 @@ vacancy_project/
 ├── pytest.ini
 ├── README.md
 ├── requirements-dev.txt
+├── requirements-local.txt
 └── requirements.txt
 ```
 

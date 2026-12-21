@@ -1,0 +1,6 @@
+# Extra packages for the parsers that run only on your computer (Work.ua, Robota.ua).
+-r requirements.txt
+dateparser~=1.3.0
+playwright~=1.58.0
+playwright-stealth~=2.0.3
+selenium~=4.41.0

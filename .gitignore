@@ -1,19 +1,25 @@
-# Віртуальне середовище
+# Virtual environments
 .venv/
 venv/
 
-# IDE файли
-.vscode/
+# IDE settings
 .idea/
+.vscode/
 
-staticfiles/
-
-tools/
-
-# Секрети та середовище
+# Secrets and local environment (keep only .env.example in git)
 .env
+.env.*
+!.env.example
 
-# Кеші та байткод
+# Python cache and bytecode
 __pycache__/
-*.pyc
-*.pyo
+*.py[cod]
+
+# Tool caches
+.pytest_cache/
+.ruff_cache/
+
+# Generated files
+staticfiles/
+tools/
+*.log

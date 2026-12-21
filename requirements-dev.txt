@@ -1,4 +1,5 @@
--r requirements.txt
+# Everything for development and tests.
+-r requirements-local.txt
 pytest
 pytest-django
-ruff==0.17.8
+ruff
