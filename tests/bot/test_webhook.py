@@ -52,6 +52,10 @@ def test_rejects_wrong_secret(client):
     assert post(client, VALID_UPDATE, secret="wrong").status_code == 403
 
 
+def test_non_ascii_secret_gives_403_not_a_server_error(client):
+    assert post(client, VALID_UPDATE, secret="секрет").status_code == 403
+
+
 def test_rejects_everything_when_secret_is_not_configured(client, settings):
     # A forgotten setting must not open the address for everyone.
     settings.TELEGRAM_WEBHOOK_SECRET = ""
@@ -92,3 +96,12 @@ def test_handler_error_still_returns_200(client, fake_bot, fake_dp):
 
     assert response.status_code == 200
     fake_bot.session.close.assert_awaited_once()
+
+
+def test_every_request_gets_its_own_bot(settings):
+    """A shared Bot would be closed by one request while another one still uses it."""
+    from telegram_bot.bot import create_bot
+
+    settings.TELEGRAM_BOT_TOKEN = "123456:abc"
+
+    assert create_bot() is not create_bot()

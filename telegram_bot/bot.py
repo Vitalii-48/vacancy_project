@@ -1,14 +1,16 @@
 from aiogram import Bot, Dispatcher
 from django.conf import settings
-from functools import lru_cache
 
 from .constants import COMMANDS
 from .handlers import profile, start, vacancies
 
 
-@lru_cache(maxsize=1)  # the dispatcher is made once, every next call returns the same one
 def create_bot() -> Bot:
-    """Create the bot object. It sends messages to Telegram."""
+    """Create a NEW bot object. It sends messages to Telegram.
+
+    Not cached on purpose: every Bot owns one HTTP session, and the caller closes it.
+    A shared Bot would be closed by one request while another request still uses it.
+    """
     return Bot(token=settings.TELEGRAM_BOT_TOKEN)
 
 

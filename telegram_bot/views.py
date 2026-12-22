@@ -24,7 +24,9 @@ async def telegram_webhook(request):
     # Check the secret first. Compare in constant time.
     expected = settings.TELEGRAM_WEBHOOK_SECRET
     received = request.headers.get("X-Telegram-Bot-Api-Secret-Token", "")
-    if not expected or not hmac.compare_digest(received, expected):
+    # Compare bytes: compare_digest raises TypeError for a str with non-ASCII characters,
+    # and a strange header must give 403, not a server error.
+    if not expected or not hmac.compare_digest(received.encode(), expected.encode()):
         return HttpResponseForbidden()
 
     try:
@@ -32,7 +34,7 @@ async def telegram_webhook(request):
     except (ValueError, ValidationError):
         return HttpResponseBadRequest()
 
-    bot = create_bot()
+    bot = create_bot()  # a new bot for this request only
     try:
         await dp.feed_update(bot, update)
     except Exception:
