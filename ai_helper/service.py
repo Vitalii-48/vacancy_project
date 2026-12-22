@@ -116,12 +116,15 @@ async def start_analysis(user, vacancy: Vacancy, resume_text: str, vacancy_text:
         "vacancy_hash": text_hash(vacancy_text),
         "no_description": description is None,
         "followups": 0,
-        "context": context,
+        # No resume or vacancy text here: the session must keep as little private data as
+        # possible. A follow-up builds the same context again from the form.
         "turns": [{"role": "assistant", "content": answer}],
     }
 
 
-async def follow_up(user, chat: dict, resume_text: str, vacancy_text: str, question: str) -> dict:
+async def follow_up(
+    user, vacancy: Vacancy, chat: dict, resume_text: str, vacancy_text: str, question: str
+) -> dict:
     """One follow-up question. Return the new chat state."""
     # These checks run BEFORE spending, so a refused question costs nothing.
     if chat["followups"] >= AI_MAX_FOLLOWUPS:
@@ -134,9 +137,12 @@ async def follow_up(user, chat: dict, resume_text: str, vacancy_text: str, quest
     if text_hash(vacancy_text) != chat.get("vacancy_hash", text_hash("")):
         raise AIChatError("Текст вакансії змінено. Натисніть «Проаналізувати» ще раз.")
 
+    # The hashes above prove that the texts are the same as in the first analysis,
+    # so the context built now is the same as the first one.
+    context = _build_context(vacancy, vacancy_text or None, resume_text)
     turns = [*chat["turns"], {"role": "user", "content": question}]
     async with _charged(user):
-        answer = await ask_ai(_messages(chat["context"], turns))
+        answer = await ask_ai(_messages(context, turns))
     return {
         **chat,
         "turns": [*turns, {"role": "assistant", "content": answer}],

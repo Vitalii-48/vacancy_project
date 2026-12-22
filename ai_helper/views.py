@@ -95,6 +95,7 @@ async def _ask(request, user, vacancy):
         try:
             new_chat = await follow_up(
                 user,
+                vacancy,
                 chat,
                 form.cleaned_data["resume_text"],
                 form.cleaned_data["vacancy_text"],

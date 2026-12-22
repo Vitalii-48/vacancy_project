@@ -404,6 +404,30 @@ def test_follow_up_works_with_the_same_pasted_text(client, user, vacancy, ai):
 
 
 @pytest.mark.django_db
+def test_session_does_not_keep_resume_or_vacancy_text(client, user, vacancy, ai):
+    client.force_login(user)
+
+    post(client, vacancy, "analyze", vacancy_text="Secret vacancy text")
+
+    stored = str(client.session["ai_chat"])
+    assert RESUME not in stored
+    assert "Secret vacancy text" not in stored
+
+
+@pytest.mark.django_db
+def test_follow_up_sends_the_same_context_as_the_first_analysis(client, user, vacancy, ai):
+    client.force_login(user)
+    post(client, vacancy, "analyze", vacancy_text="Same text")
+
+    post(client, vacancy, "ask", vacancy_text="Same text", question="Що таке ORM?")
+
+    first, second = (call.args[0] for call in ai.call_args_list)
+    assert second[1] == first[1]  # the same message with the vacancy and the resume
+    assert second[-1] == {"role": "user", "content": "Що таке ORM?"}
+    assert second[2]["role"] == "assistant"  # the first answer is kept in the chat
+
+
+@pytest.mark.django_db
 def test_form_blocks_a_double_submit(client, user, vacancy):
     client.force_login(user)
 

@@ -73,10 +73,12 @@ attention to, hard terms in simple words. The AI only advises: the user decides 
 - Every analysis and every follow-up takes 1 request from the daily limit (25).
 - The profile (cleaned resume text) can be saved, updated and deleted. It is the only thing
   saved permanently. The profile is always taken from `request.user`, never from the form.
-- The conversation (resume text, questions and AI answers) is kept temporarily in the Django
-  session, which is the database table `django_session`. It is erased when the page is opened
-  again, when a new analysis starts, or when the user logs out. Expired sessions are removed by
-  `clearsessions` (see "Maintenance"). AI answers are never saved in the vacancy or profile tables.
+- The conversation (questions and AI answers) is kept temporarily in the Django session, which is
+  the database table `django_session`. The resume and vacancy texts are NOT kept there: a follow-up
+  question builds the same context again from the form, and a hash check proves the texts did not
+  change. The chat is erased when the page is opened again, when a new analysis starts, or when the
+  user logs out. Expired sessions are removed by `clearsessions` (see "Maintenance").
+  AI answers are never saved in the vacancy or profile tables.
 
 **Vacancy text**
 - When the page opens, the vacancy text is loaded automatically (DOU.ua only) and put into the field
@@ -433,8 +435,8 @@ vacancy_project/
 - Keyword filters cannot read the full text of a vacancy.
 - Parsing from the site runs in a background thread. A server restart can interrupt a run
   (such a run is closed automatically after 5 minutes).
-- The AI chat is kept temporarily in the session table (`django_session`) until the user logs out,
-  opens the page again, or the session expires. Run `python manage.py clearsessions` from time to time.
+- The AI questions and answers are kept temporarily in the session table (`django_session`) until the user logs
+  out, opens the page again, or the session expires. The resume and vacancy texts are not kept there. Run `python manage.py clearsessions` from time to time.
 - A free plan of the AI provider (Groq by default) has limits that can change.
 
 ---
