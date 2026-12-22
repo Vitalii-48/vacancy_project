@@ -81,9 +81,10 @@ attention to, hard terms in simple words. The AI only advises: the user decides 
 **Vacancy text**
 - When the page opens, the vacancy text is loaded automatically (DOU.ua only) and put into the field
   "Текст вакансії". The user can fix it or paste their own (max 6000 characters, never saved).
-- The loaded page is public text, so it is cached in memory (1 hour, a failed load 5 minutes). However often
-  the page is opened, the vacancy site gets about one request per vacancy per hour. The cache is per process:
-  with several workers, switch `CACHES` to a shared backend (database or Redis).
+- The loaded page is public text, so it is cached in memory (up to 1 hour, a failed load 5 minutes). However often
+  the page is opened, the vacancy site gets about one request per vacancy per hour. The cache lives in the process:
+  it is lost when the service restarts or sleeps (a free Render service sleeps after 15 minutes without traffic),
+  and it is not shared between workers. If that matters, switch `CACHES` to a shared backend (database or Redis).
 - If the field is empty, a warning says that without the vacancy text an exact comparison is impossible.
   The analysis is still allowed, but the answer is approximate ("Опису немає, висновок неточний").
 - Work.ua and Jooble block plain requests (403), so the site does not even try: the user pastes the text.
@@ -194,6 +195,11 @@ In the bot, local sources have an info button instead of "refresh", and the vaca
 ```bash
 python manage.py clearsessions   # removes expired sessions (the AI chat is kept there); run it about once a week
 ```
+
+Old rows are removed by the code itself, no cron job is needed:
+- vacancies older than 90 days (not applied) and finished parse runs older than 30 days: after every parse run;
+- AI daily counters older than 7 days: at the first AI request of the day of that user;
+- Telegram link tokens: when a new token is made and when Telegram is unlinked.
 
 ---
 

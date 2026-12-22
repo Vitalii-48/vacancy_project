@@ -1,9 +1,9 @@
-from datetime import date
+from datetime import date, timedelta
 
 from django.db.models import F
 from django.utils import timezone
 
-from .constants import AI_DAILY_LIMIT
+from .constants import AI_DAILY_LIMIT, AI_USAGE_KEEP_DAYS
 from .exceptions import AIQuotaExceeded
 from .models import AiUsage
 
@@ -22,7 +22,13 @@ async def spend_request(user) -> date:
     """Take one request from today's limit. Return the day that was charged."""
     day = timezone.localdate()
     # get_or_create handles two requests creating the row at the same time.
-    await AiUsage.objects.aget_or_create(user=user, day=day)
+    _, created = await AiUsage.objects.aget_or_create(user=user, day=day)
+    if created:
+        # The first request of the day: drop this user's old counters, so the table
+        # does not grow forever (no cron job is needed).
+        await AiUsage.objects.filter(
+            user=user, day__lt=day - timedelta(days=AI_USAGE_KEEP_DAYS)
+        ).adelete()
     # One atomic UPDATE: the counter can never go above the limit.
     updated = await AiUsage.objects.filter(
         user=user, day=day, count__lt=AI_DAILY_LIMIT

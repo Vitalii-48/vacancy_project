@@ -16,3 +16,6 @@ USER_AGENT = (
 )
 
 CLEANUP_DAYS = 90
+
+# Finished parse runs older than this are deleted.
+PARSE_RUN_KEEP_DAYS = 30

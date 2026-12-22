@@ -6,7 +6,7 @@ from django.contrib.auth import get_user_model
 from django.utils import timezone
 
 from jobs import services
-from jobs.constants import CLEANUP_DAYS, DEFAULT_DAYS
+from jobs.constants import CLEANUP_DAYS, DEFAULT_DAYS, PARSE_RUN_KEEP_DAYS
 from jobs.exceptions import ParseNotAllowed, ParserError
 from jobs.models import Vacancy, UserVacancy, ParseRun
 from jobs.services import (
@@ -379,3 +379,43 @@ class TestIngestPublishedOn:
         ingest_vacancies(DOU, [{**PARSED_ITEMS[0], "published_on": date(2026, 12, 15)}])
 
         assert Vacancy.objects.get().published_on == date(2026, 12, 10)
+
+
+@pytest.mark.django_db
+class TestDeleteOldRuns:
+    @staticmethod
+    def _make(status, age_days):
+        run = ParseRun.objects.create(source=DOU, status=status)
+        ParseRun.objects.filter(pk=run.pk).update(
+            created_at=timezone.now() - timedelta(days=age_days)
+        )
+        return run
+
+    def test_deletes_only_old_finished_runs(self):
+        old = self._make(ParseRun.Status.SUCCESS, PARSE_RUN_KEEP_DAYS + 1)
+        old_failed = self._make(ParseRun.Status.FAILED, PARSE_RUN_KEEP_DAYS + 1)
+        fresh = self._make(ParseRun.Status.SUCCESS, 1)
+
+        assert services.delete_old_runs() == 2
+        assert not ParseRun.objects.filter(pk__in=[old.pk, old_failed.pk]).exists()
+        assert ParseRun.objects.filter(pk=fresh.pk).exists()
+
+    def test_never_deletes_a_running_run(self):
+        running = self._make(ParseRun.Status.RUNNING, PARSE_RUN_KEEP_DAYS + 5)
+
+        assert services.delete_old_runs() == 0
+        assert ParseRun.objects.filter(pk=running.pk).exists()
+
+    def test_one_failing_task_does_not_stop_the_other(self, monkeypatch):
+        calls = []
+
+        def broken():
+            raise RuntimeError("boom")
+
+        broken.__name__ = "delete_old_vacancies"
+        monkeypatch.setattr(services, "delete_old_vacancies", broken)
+        monkeypatch.setattr(services, "delete_old_runs", lambda: calls.append("runs"))
+
+        services.cleanup_quietly()  # must not raise
+
+        assert calls == ["runs"]

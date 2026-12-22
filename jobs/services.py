@@ -5,7 +5,13 @@ from datetime import timedelta
 from django.db import IntegrityError, connection, transaction
 from django.utils import timezone
 
-from .constants import CLEANUP_DAYS, DEFAULT_DAYS, PARSE_COOLDOWN, PARSE_STUCK_AFTER
+from .constants import (
+    CLEANUP_DAYS,
+    DEFAULT_DAYS,
+    PARSE_COOLDOWN,
+    PARSE_RUN_KEEP_DAYS,
+    PARSE_STUCK_AFTER,
+)
 from .exceptions import ParseNotAllowed, ParserError
 from .models import ParseRun, UserVacancy, Vacancy
 from .parsers.registry import ALL_PARSERS, WEB_PARSERS
@@ -206,9 +212,25 @@ def delete_old_vacancies(days: int = CLEANUP_DAYS) -> int:
     return details.get("jobs.Vacancy", 0)
 
 
+def delete_old_runs(days: int = PARSE_RUN_KEEP_DAYS) -> int:
+    """Delete finished parse runs older than `days`. A running one is never deleted."""
+    cutoff = timezone.now() - timedelta(days=days)
+    deleted, _ = (
+        ParseRun.objects
+        .filter(created_at__lt=cutoff)
+        .exclude(status=ParseRun.Status.RUNNING)
+        .delete()
+    )
+    return deleted
+
+
 def cleanup_quietly() -> None:
-    """Cleanup must never break a parse run: a failure only goes to the log."""
-    try:
-        delete_old_vacancies()
-    except Exception:
-        logger.exception("Cleanup failed")
+    """Cleanup must never break a parse run: a failure only goes to the log.
+
+    Every task has its own try, so one failing task does not stop the others.
+    """
+    for task in (delete_old_vacancies, delete_old_runs):
+        try:
+            task()
+        except Exception:
+            logger.exception("Cleanup failed: %s", task.__name__)

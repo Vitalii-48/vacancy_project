@@ -1,4 +1,5 @@
 import asyncio
+from datetime import timedelta
 from unittest.mock import AsyncMock
 
 import pytest
@@ -7,13 +8,20 @@ from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.test import AsyncClient
 from django.urls import reverse
+from django.utils import timezone
 
 from accounts.models import Profile
 from accounts.text import clean_resume_text
 from ai_helper import service as ai_service
-from ai_helper.constants import AI_DAILY_LIMIT, AI_MAX_FOLLOWUPS, MAX_VACANCY_TEXT
+from ai_helper.constants import (
+    AI_DAILY_LIMIT,
+    AI_MAX_FOLLOWUPS,
+    AI_USAGE_KEEP_DAYS,
+    MAX_VACANCY_TEXT,
+)
 from ai_helper.exceptions import AIError, AIQuotaExceeded
 from ai_helper.limits import refund_request, remaining_requests, spend_request
+from ai_helper.models import AiUsage
 from jobs.models import Vacancy
 
 User = get_user_model()
@@ -121,6 +129,23 @@ def test_refund_gives_request_back(user):
     refund(user, day)
 
     assert remaining(user) == AI_DAILY_LIMIT
+
+
+@pytest.mark.django_db
+def test_first_request_of_the_day_removes_old_counters_of_this_user(user):
+    other = User.objects.create_user(username="other", email="o@example.com", password="x")
+    today = timezone.localdate()
+    old = today - timedelta(days=AI_USAGE_KEEP_DAYS + 1)
+    recent = today - timedelta(days=1)
+    for owner, day in [(user, old), (user, recent), (other, old)]:
+        AiUsage.objects.create(user=owner, day=day, count=3)
+
+    spend(user)  # the first request today
+
+    assert not AiUsage.objects.filter(user=user, day=old).exists()
+    assert AiUsage.objects.filter(user=user, day=recent).exists()  # still inside the period
+    assert AiUsage.objects.filter(user=other, day=old).exists()  # not this user's business
+    assert AiUsage.objects.filter(user=user, day=today).exists()
 
 
 # --- access ---

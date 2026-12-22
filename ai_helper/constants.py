@@ -10,3 +10,6 @@ MAX_VACANCY_TEXT = 6000
 # so repeated opens of the page (by anyone) do not hit the vacancy site again.
 VACANCY_TEXT_CACHE_TTL = 60 * 60  # seconds: a loaded page
 VACANCY_TEXT_FAILED_TTL = 5 * 60  # seconds: a failed load, so a broken site is not hammered
+
+# Daily counters older than this are deleted (only today's counter matters).
+AI_USAGE_KEEP_DAYS = 7

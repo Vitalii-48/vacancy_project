@@ -80,5 +80,6 @@ def unlink_telegram(user) -> None:
     if not deleted:
         raise LinkError("Telegram не підключено.")
 
-    # Old unused tokens must not work after unlinking.
-    TelegramLinkToken.objects.filter(user=user, used_at__isnull=True).delete()
+    # No token of this user is needed after unlinking: unused ones must not work,
+    # used ones are history. The table does not collect dead rows.
+    TelegramLinkToken.objects.filter(user=user).delete()

@@ -189,6 +189,24 @@ class TestUnlinkTelegram:
             unlink_telegram(user)
 
     @pytest.mark.django_db
+    def test_no_token_of_the_user_is_left_after_unlinking(self, user):
+        token = create_link_token(user)
+        confirm_link(token, TG_ID)  # the token is now used
+
+        unlink_telegram(user)
+
+        assert not TelegramLinkToken.objects.filter(user=user).exists()
+
+    @pytest.mark.django_db
+    def test_tokens_of_other_users_are_not_touched(self, user, other_user):
+        create_link_token(other_user)
+        TelegramLink.objects.create(user=user, telegram_id=TG_ID)
+
+        unlink_telegram(user)
+
+        assert TelegramLinkToken.objects.filter(user=other_user).count() == 1
+
+    @pytest.mark.django_db
     def test_unused_tokens_stop_working(self, user):
         # A token was made, then Telegram got linked another way.
         token = create_link_token(user)
