@@ -94,7 +94,7 @@ def start_parse(user, source: str) -> ParseRun:
     # The last run of this source must be old enough.
     now = timezone.now()
     last = ParseRun.objects.filter(source=source).first()
-    if last and last.created_at > now - PARSE_STUCK_AFTER:
+    if last and last.created_at > now - PARSE_COOLDOWN:
         seconds = (last.created_at + PARSE_COOLDOWN - now).total_seconds()
         raise ParseNotAllowed(
             f"Це джерело вже запускали нещодавно. Спробуйте через {int(seconds // 60 + 1)} хв."
@@ -177,7 +177,7 @@ def start_parse_all(user) -> tuple[list[str], list[str]]:
 def delete_old_vacancies(days: int = CLEANUP_DAYS) -> int:
     """Delete old vacancies that no user applied to. Return how many."""
     if days <= DEFAULT_DAYS:
-        raise ValueError(f"days must be greater than  {DEFAULT_DAYS}")
+        raise ValueError(f"days must be greater than {DEFAULT_DAYS}")
 
     cutoff = timezone.now() - timedelta(days=days)
     _, details = (

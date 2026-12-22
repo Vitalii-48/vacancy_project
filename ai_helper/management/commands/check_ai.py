@@ -1,3 +1,4 @@
+from asgiref.sync import async_to_sync
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 
@@ -16,7 +17,7 @@ class Command(BaseCommand):
 
         self.stdout.write(f"Модель: {settings.AI_MODEL}")
         try:
-            answer = ask_ai([{"role": "user", "content": "Скажи одне слово: привіт."}])
+            answer = async_to_sync(ask_ai)([{"role": "user", "content": "Скажи одне слово: привіт."}])
         except AIError as e:
             # The real reason is in the log lines above this message.
             raise CommandError(f"{e} Причину дивіться у логах вище.") from None

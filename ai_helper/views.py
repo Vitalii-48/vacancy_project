@@ -1,7 +1,8 @@
+from asgiref.sync import sync_to_async
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.http import HttpResponseBadRequest
-from django.shortcuts import get_object_or_404, render
+from django.shortcuts import aget_object_or_404, render
 from django.views.decorators.http import require_http_methods
 
 from accounts.exceptions import ProfileError
@@ -19,6 +20,9 @@ from .service import follow_up, load_vacancy_text, start_analysis
 
 SESSION_KEY = "ai_chat"
 
+# These views are async: waiting for the AI or for a vacancy page must not block the server.
+# The profile functions of `accounts` are short and synchronous, so they run through sync_to_async.
+
 
 def _profile_button(saved: str | None, current: str) -> str:
     """Which profile button to show: save, update or delete."""
@@ -29,16 +33,17 @@ def _profile_button(saved: str | None, current: str) -> str:
     return "update"
 
 
-def _get_chat(request, vacancy: Vacancy) -> dict | None:
+async def _get_chat(request, vacancy: Vacancy) -> dict | None:
     """The chat of THIS vacancy from the session, or None."""
-    chat = request.session.get(SESSION_KEY)
+    chat = await request.session.aget(SESSION_KEY)
     return chat if chat and chat.get("vacancy_id") == vacancy.pk else None
 
 
-def _render(request, vacancy: Vacancy, form: ResumeForm):
-    chat = _get_chat(request, vacancy)
+async def _render(request, user, vacancy: Vacancy, form: ResumeForm):
+    chat = await _get_chat(request, vacancy)
     current = clean_resume_text(form["resume_text"].value() or "")
-    return render(request, "ai_helper/analyze.html", {
+    saved = await sync_to_async(get_profile_text)(user)
+    context = {
         "vacancy": vacancy,
         "form": form,
         "question_form": QuestionForm(),
@@ -46,36 +51,39 @@ def _render(request, vacancy: Vacancy, form: ResumeForm):
         "turns": chat["turns"] if chat else [],
         "no_description": bool(chat and chat["no_description"]),
         "followups_left": AI_MAX_FOLLOWUPS - chat["followups"] if chat else 0,
-        "remaining": remaining_requests(request.user),
-        "profile_button": _profile_button(get_profile_text(request.user), current),
+        "remaining": await remaining_requests(user),
+        "profile_button": _profile_button(saved, current),
         # The warning is shown whenever the field is empty.
         "vacancy_text_missing": not (form["vacancy_text"].value() or "").strip(),
-    })
+    }
+    # Rendering reads request.user and the messages lazily (synchronous database access),
+    # so it runs in a thread. It is fast: no network here.
+    return await sync_to_async(render)(request, "ai_helper/analyze.html", context)
 
 
-def _analyze(request, vacancy):
+async def _analyze(request, user, vacancy):
     form = ResumeForm(request.POST)
     if not form.is_valid():
-        return _render(request, vacancy, form)
+        return await _render(request, user, vacancy, form)
     text = form.cleaned_data["resume_text"]
     if not text:
         form.add_error("resume_text", "Вставте текст з резюме.")
-        return _render(request, vacancy, form)
+        return await _render(request, user, vacancy, form)
 
-    request.session.pop(SESSION_KEY, None)  # a new analysis starts a new chat
+    await request.session.apop(SESSION_KEY, None)  # a new analysis starts a new chat
     try:
-        request.session[SESSION_KEY] = start_analysis(
-            request.user, vacancy, text, form.cleaned_data["vacancy_text"]
-        )
+        chat = await start_analysis(user, vacancy, text, form.cleaned_data["vacancy_text"])
     except AIError as e:
         messages.error(request, str(e))  # the text is written by us, safe to show
-    return _render(request, vacancy, form)
+    else:
+        await request.session.aset(SESSION_KEY, chat)
+    return await _render(request, user, vacancy, form)
 
 
-def _ask(request, vacancy):
+async def _ask(request, user, vacancy):
     form = ResumeForm(request.POST)
     question_form = QuestionForm(request.POST)
-    chat = _get_chat(request, vacancy)
+    chat = await _get_chat(request, vacancy)
 
     if chat is None:
         messages.error(request, "Спочатку натисніть «Проаналізувати».")
@@ -85,8 +93,8 @@ def _ask(request, vacancy):
         messages.error(request, "Введіть запитання (до 500 символів).")
     else:
         try:
-            request.session[SESSION_KEY] = follow_up(
-                request.user,
+            new_chat = await follow_up(
+                user,
                 chat,
                 form.cleaned_data["resume_text"],
                 form.cleaned_data["vacancy_text"],
@@ -96,28 +104,31 @@ def _ask(request, vacancy):
             messages.warning(request, str(e))
         except AIError as e:
             messages.error(request, str(e))
-    return _render(request, vacancy, form)
+        else:
+            await request.session.aset(SESSION_KEY, new_chat)
+    return await _render(request, user, vacancy, form)
 
 
-def _profile_save(request, vacancy):
+async def _profile_save(request, user, vacancy):
     form = ResumeForm(request.POST)
     if form.is_valid():
         try:
-            # The profile is ALWAYS taken from request.user, never from the form.
-            save_profile(request.user, form.cleaned_data["resume_text"])
+            # The profile is ALWAYS taken from the logged-in user, never from the form.
+            await sync_to_async(save_profile)(user, form.cleaned_data["resume_text"])
         except ProfileError as e:
             messages.error(request, str(e))
         else:
             messages.success(request, "Профіль збережено.")
     # No redirect: the page is shown again with what the user typed,
     # so a pasted vacancy text is not lost (saving a profile is safe to repeat).
-    return _render(request, vacancy, form)
+    return await _render(request, user, vacancy, form)
 
 
-def _profile_delete(request, vacancy):
-    delete_profile(request.user)
+async def _profile_delete(request, user, vacancy):
+    await sync_to_async(delete_profile)(user)
     messages.success(request, "Дані профілю видалено.")
-    return _render(request, vacancy, ResumeForm(request.POST))
+    return await _render(request, user, vacancy, ResumeForm(request.POST))
+
 
 ACTIONS = {
     "analyze": _analyze,
@@ -130,21 +141,22 @@ ACTIONS = {
 
 @login_required
 @require_http_methods(["GET", "POST"])
-def ai_analyze(request, vacancy_id):
+async def ai_analyze(request, vacancy_id):
     """The AI page of one vacancy. Only for logged-in users."""
-    vacancy = get_object_or_404(Vacancy, pk=vacancy_id)
+    user = await request.auser()  # request.user is lazy and synchronous: not for async code
+    vacancy = await aget_object_or_404(Vacancy, pk=vacancy_id)
 
     if request.method == "GET":
         # Opening the page always starts clean: the old chat is erased.
-        request.session.pop(SESSION_KEY, None)
+        await request.session.apop(SESSION_KEY, None)
         form = ResumeForm(initial={
-            "resume_text": get_profile_text(request.user) or "",
+            "resume_text": await sync_to_async(get_profile_text)(user) or "",
             # Loaded now (DOU only), so the user sees what the AI will get and can fix it.
-            "vacancy_text": load_vacancy_text(vacancy) or "",
+            "vacancy_text": await load_vacancy_text(vacancy) or "",
         })
-        return _render(request, vacancy, form)
+        return await _render(request, user, vacancy, form)
 
     handler = ACTIONS.get(request.POST.get("action", ""))
     if handler is None:
         return HttpResponseBadRequest("Unknown action")
-    return handler(request, vacancy)
+    return await handler(request, user, vacancy)

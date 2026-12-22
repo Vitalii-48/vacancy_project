@@ -1,7 +1,8 @@
+import asyncio
 import logging
 from urllib.parse import urljoin, urlparse
 
-import requests
+import httpx
 from bs4 import BeautifulSoup
 
 from jobs.constants import USER_AGENT
@@ -11,7 +12,8 @@ logger = logging.getLogger(__name__)
 # We load only links of our own sources. The link comes from our database,
 # never from the user, and every redirect is checked too (no SSRF).
 ALLOWED_DOMAINS = ("jooble.org", "work.ua", "dou.ua", "robota.ua")
-TIMEOUT = (5, 10)  # (connect, read) seconds
+TIMEOUT = httpx.Timeout(10.0, connect=5.0)  # per network step, seconds
+TOTAL_TIMEOUT = 20  # the whole download, so a slowly dripping server cannot hold us
 MAX_BYTES = 1_000_000
 MAX_REDIRECTS = 3
 MIN_CHARS = 200  # shorter text is treated as "no description"
@@ -43,14 +45,21 @@ def _node_text(node) -> str:
     return "\n".join(line for line in lines if line)
 
 
-def fetch_vacancy_text(url: str) -> str | None:
+async def fetch_vacancy_text(url: str) -> str | None:
     """Plain text of the vacancy page, or None if it cannot be loaded."""
     try:
-        html = _download(url)
-    except (requests.RequestException, ValueError) as e:
+        async with asyncio.timeout(TOTAL_TIMEOUT):
+            html = await _download(url)
+    except (httpx.HTTPError, ValueError, TimeoutError) as e:
         logger.warning("Vacancy page not loaded: %s", type(e).__name__)
         return None
 
+    # Parsing a big page is CPU work: do it in a thread, the event loop stays free.
+    return await asyncio.to_thread(_extract_text, html, url)
+
+
+def _extract_text(html: bytes, url: str) -> str | None:
+    """Clean text of the description, or None if there is too little of it."""
     soup = BeautifulSoup(html, "html.parser")
     for tag in soup(["script", "style", "noscript", "svg", "nav", "header", "footer", "form"]):
         tag.decompose()
@@ -76,27 +85,24 @@ def _is_allowed(url: str) -> bool:
     )
 
 
-def _download(url: str) -> bytes:
+async def _download(url: str) -> bytes:
     """Download a page. Follow redirects by hand and check every address."""
-    for _ in range(MAX_REDIRECTS + 1):
-        if not _is_allowed(url):
-            raise ValueError("address is not allowed")
-        with requests.get(
-            url,
-            headers={"User-Agent": USER_AGENT},
-            timeout=TIMEOUT,
-            stream=True,
-            allow_redirects=False,
-        ) as response:
-            if response.is_redirect:
-                url = urljoin(url, response.headers.get("Location", ""))
-                continue
-            response.raise_for_status()
-            chunks, size = [], 0
-            for chunk in response.iter_content(65536):
-                size += len(chunk)
-                if size > MAX_BYTES:
-                    break  # a huge page: keep what we have
-                chunks.append(chunk)
-            return b"".join(chunks)
+    async with httpx.AsyncClient(
+        headers={"User-Agent": USER_AGENT}, timeout=TIMEOUT, follow_redirects=False
+    ) as client:
+        for _ in range(MAX_REDIRECTS + 1):
+            if not _is_allowed(url):
+                raise ValueError("address is not allowed")
+            async with client.stream("GET", url) as response:
+                if response.is_redirect:
+                    url = urljoin(url, response.headers.get("Location", ""))
+                    continue
+                response.raise_for_status()
+                chunks, size = [], 0
+                async for chunk in response.aiter_bytes(65536):
+                    size += len(chunk)
+                    if size > MAX_BYTES:
+                        break  # a huge page: keep what we have
+                    chunks.append(chunk)
+                return b"".join(chunks)
     raise ValueError("too many redirects")

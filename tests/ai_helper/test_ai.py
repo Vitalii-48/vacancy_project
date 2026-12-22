@@ -1,7 +1,10 @@
-from unittest.mock import Mock
+import asyncio
+from unittest.mock import AsyncMock
 
 import pytest
+from asgiref.sync import async_to_sync
 from django.contrib.auth import get_user_model
+from django.test import AsyncClient
 from django.urls import reverse
 
 from accounts.models import Profile
@@ -13,6 +16,19 @@ from ai_helper.limits import refund_request, remaining_requests, spend_request
 from jobs.models import Vacancy
 
 User = get_user_model()
+
+def remaining(user):
+    """The limit functions are async: tests call them through async_to_sync."""
+    return async_to_sync(remaining_requests)(user)
+
+
+def spend(user):
+    return async_to_sync(spend_request)(user)
+
+
+def refund(user, day):
+    return async_to_sync(refund_request)(user, day)
+
 
 RESUME = "Junior Python developer. Django, PostgreSQL, pytest."
 
@@ -50,16 +66,16 @@ def work_vacancy():
 @pytest.fixture
 def ai(monkeypatch):
     """Fake AI and fake vacancy page: no network."""
-    ask = Mock(return_value="Підходить.")
+    ask = AsyncMock(return_value="Підходить.")
     monkeypatch.setattr(ai_service, "ask_ai", ask)
-    monkeypatch.setattr(ai_service, "fetch_vacancy_text", lambda link: "Опис вакансії. " * 30)
+    monkeypatch.setattr(ai_service, "fetch_vacancy_text", AsyncMock(return_value="Опис вакансії. " * 30))
     return ask
 
 
 @pytest.fixture(autouse=True)
 def no_network(monkeypatch):
     """The vacancy page is never loaded for real in tests."""
-    monkeypatch.setattr(ai_service, "fetch_vacancy_text", lambda link: None)
+    monkeypatch.setattr(ai_service, "fetch_vacancy_text", AsyncMock(return_value=None))
 
 
 def page_url(vacancy):
@@ -85,19 +101,19 @@ def test_clean_removes_email_phone_and_handle_but_keeps_year_ranges():
 @pytest.mark.django_db
 def test_spend_stops_at_limit(user):
     for _ in range(AI_DAILY_LIMIT):
-        spend_request(user)
+        spend(user)
 
     with pytest.raises(AIQuotaExceeded):
-        spend_request(user)
-    assert remaining_requests(user) == 0
+        spend(user)
+    assert remaining(user) == 0
 
 
 @pytest.mark.django_db
 def test_refund_gives_request_back(user):
-    day = spend_request(user)
-    refund_request(user, day)
+    day = spend(user)
+    refund(user, day)
 
-    assert remaining_requests(user) == AI_DAILY_LIMIT
+    assert remaining(user) == AI_DAILY_LIMIT
 
 
 # --- access ---
@@ -140,13 +156,13 @@ def test_analyze_shows_answer_and_spends_one_request(client, user, vacancy, ai):
     response = post(client, vacancy, "analyze", vacancy_text="Опис вакансії. " * 30)
 
     assert "Підходить." in response.content.decode()
-    assert remaining_requests(user) == AI_DAILY_LIMIT - 1
+    assert remaining(user) == AI_DAILY_LIMIT - 1
     assert response.context["no_description"] is False
 
 
 @pytest.mark.django_db
 def test_analyze_warns_when_vacancy_page_is_not_loaded(client, user, vacancy, ai, monkeypatch):
-    monkeypatch.setattr(ai_service, "fetch_vacancy_text", lambda link: None)
+    monkeypatch.setattr(ai_service, "fetch_vacancy_text", AsyncMock(return_value=None))
     client.force_login(user)
 
     response = post(client, vacancy, "analyze")
@@ -161,7 +177,7 @@ def test_failed_ai_gives_the_request_back(client, user, vacancy, ai):
 
     response = post(client, vacancy, "analyze")
 
-    assert remaining_requests(user) == AI_DAILY_LIMIT
+    assert remaining(user) == AI_DAILY_LIMIT
     assert "AI зараз недоступний" in response.content.decode()
     assert response.context["has_chat"] is False
 
@@ -173,13 +189,13 @@ def test_analyze_with_empty_text_costs_nothing(client, user, vacancy, ai):
     post(client, vacancy, "analyze", resume="   ")
 
     ai.assert_not_called()
-    assert remaining_requests(user) == AI_DAILY_LIMIT
+    assert remaining(user) == AI_DAILY_LIMIT
 
 
 @pytest.mark.django_db
 def test_no_ai_call_when_limit_is_used_up(client, user, vacancy, ai):
     for _ in range(AI_DAILY_LIMIT):
-        spend_request(user)
+        spend(user)
     client.force_login(user)
 
     post(client, vacancy, "analyze")
@@ -205,7 +221,7 @@ def test_follow_up_is_refused_when_profile_changed(client, user, vacancy, ai):
     post(client, vacancy, "ask", resume="Totally different text", question="Що таке ORM?")
 
     assert ai.call_count == 1  # only the analysis
-    assert remaining_requests(user) == AI_DAILY_LIMIT - 1  # the refused question is free
+    assert remaining(user) == AI_DAILY_LIMIT - 1  # the refused question is free
 
 
 @pytest.mark.django_db
@@ -218,7 +234,7 @@ def test_only_three_follow_ups_per_analysis(client, user, vacancy, ai):
     post(client, vacancy, "ask", question="Ще одне?")
 
     assert ai.call_count == 1 + AI_MAX_FOLLOWUPS
-    assert remaining_requests(user) == AI_DAILY_LIMIT - 1 - AI_MAX_FOLLOWUPS
+    assert remaining(user) == AI_DAILY_LIMIT - 1 - AI_MAX_FOLLOWUPS
 
 
 @pytest.mark.django_db
@@ -259,7 +275,7 @@ def test_delete_profile(client, user, vacancy):
 
 @pytest.mark.django_db
 def test_pasted_vacancy_text_is_used_without_loading_the_page(client, user, vacancy, ai, monkeypatch):
-    fetch = Mock(return_value=None)
+    fetch = AsyncMock(return_value=None)
     monkeypatch.setattr(ai_service, "fetch_vacancy_text", fetch)
     client.force_login(user)
 
@@ -278,7 +294,7 @@ def test_follow_up_is_refused_when_vacancy_text_changed(client, user, vacancy, a
     post(client, vacancy, "ask", vacancy_text="Second text", question="Що таке ORM?")
 
     assert ai.call_count == 1
-    assert remaining_requests(user) == AI_DAILY_LIMIT - 1  # the refused question is free
+    assert remaining(user) == AI_DAILY_LIMIT - 1  # the refused question is free
 
 
 @pytest.mark.django_db
@@ -288,7 +304,7 @@ def test_too_long_vacancy_text_is_rejected(client, user, vacancy, ai):
     post(client, vacancy, "analyze", vacancy_text="x" * (MAX_VACANCY_TEXT + 1))
 
     ai.assert_not_called()
-    assert remaining_requests(user) == AI_DAILY_LIMIT
+    assert remaining(user) == AI_DAILY_LIMIT
 
 
 
@@ -314,7 +330,7 @@ def test_page_warns_when_the_text_is_not_loaded(client, user, vacancy):
 
 @pytest.mark.django_db
 def test_work_page_does_not_try_to_load_the_text(client, user, work_vacancy, monkeypatch):
-    fetch = Mock(return_value="Some text. " * 40)
+    fetch = AsyncMock(return_value="Some text. " * 40)
     monkeypatch.setattr(ai_service, "fetch_vacancy_text", fetch)
     client.force_login(user)
 
@@ -326,7 +342,7 @@ def test_work_page_does_not_try_to_load_the_text(client, user, work_vacancy, mon
 
 @pytest.mark.django_db
 def test_analyze_never_loads_the_page(client, user, vacancy, ai, monkeypatch):
-    fetch = Mock(return_value="Some text. " * 40)
+    fetch = AsyncMock(return_value="Some text. " * 40)
     monkeypatch.setattr(ai_service, "fetch_vacancy_text", fetch)
     client.force_login(user)
 
@@ -362,3 +378,33 @@ def test_form_blocks_a_double_submit(client, user, vacancy):
     content = client.get(page_url(vacancy)).content.decode()
 
     assert "data-once" in content
+
+
+# --- async behaviour ---
+@pytest.mark.django_db
+def test_cancelled_request_is_given_back(user):
+    """A browser that disconnects cancels the task: the user must not pay for it."""
+
+    async def run():
+        with pytest.raises(asyncio.CancelledError):
+            async with ai_service._charged(user):
+                raise asyncio.CancelledError()
+
+    async_to_sync(run)()
+
+    assert remaining(user) == AI_DAILY_LIMIT
+
+
+@pytest.mark.django_db
+def test_page_works_under_the_async_handler(user, vacancy, ai):
+    async def run():
+        client = AsyncClient()
+        await client.aforce_login(user)
+        return await client.post(
+            page_url(vacancy), {"action": "analyze", "resume_text": RESUME}
+        )
+
+    response = async_to_sync(run)()
+
+    assert response.status_code == 200
+    assert "Підходить." in response.content.decode()

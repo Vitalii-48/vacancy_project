@@ -1,5 +1,5 @@
 import hashlib
-from contextlib import contextmanager
+from contextlib import asynccontextmanager
 
 from jobs.models import Vacancy
 
@@ -65,31 +65,34 @@ def _messages(context: str, turns: list[dict]) -> list[dict]:
     ]
 
 
-@contextmanager
-def _charged(user):
+@asynccontextmanager
+async def _charged(user):
     """Spend one request. If anything inside fails, give it back."""
-    day = spend_request(user)  # raises AIQuotaExceeded
+    day = await spend_request(user)  # raises AIQuotaExceeded
     try:
         yield
-    except Exception:
-        refund_request(user, day)
+    except BaseException:
+        # BaseException, not Exception: when the browser disconnects, the task is
+        # cancelled (CancelledError), and the user must not pay for a lost answer.
+        await refund_request(user, day)
         raise
 
-def load_vacancy_text(vacancy: Vacancy) -> str | None:
+
+async def load_vacancy_text(vacancy: Vacancy) -> str | None:
     """Text of the vacancy page if we can load it (DOU only), or None. Never saved."""
     if vacancy.source not in AUTO_LOAD_SOURCES:
         return None
-    return fetch_vacancy_text(vacancy.link)
+    return await fetch_vacancy_text(vacancy.link)
 
 
-def start_analysis(user, vacancy: Vacancy, resume_text: str, vacancy_text: str = "") -> dict:
+async def start_analysis(user, vacancy: Vacancy, resume_text: str, vacancy_text: str = "") -> dict:
     """First analysis. Return the new chat state (it is stored in the session)."""
     # The vacancy text comes from the form: the page loaded it, or the user pasted it.
     # No page loading here: the network call stays outside the charged block.
     description = vacancy_text or None
-    with _charged(user):
+    async with _charged(user):
         context = _build_context(vacancy, description, resume_text)
-        answer = ask_ai(_messages(context, []))
+        answer = await ask_ai(_messages(context, []))
     return {
         "vacancy_id": vacancy.pk,
         "profile_hash": text_hash(resume_text),
@@ -101,7 +104,7 @@ def start_analysis(user, vacancy: Vacancy, resume_text: str, vacancy_text: str =
     }
 
 
-def follow_up(user, chat: dict, resume_text: str, vacancy_text: str, question: str) -> dict:
+async def follow_up(user, chat: dict, resume_text: str, vacancy_text: str, question: str) -> dict:
     """One follow-up question. Return the new chat state."""
     # These checks run BEFORE spending, so a refused question costs nothing.
     if chat["followups"] >= AI_MAX_FOLLOWUPS:
@@ -115,8 +118,8 @@ def follow_up(user, chat: dict, resume_text: str, vacancy_text: str, question: s
         raise AIChatError("Текст вакансії змінено. Натисніть «Проаналізувати» ще раз.")
 
     turns = [*chat["turns"], {"role": "user", "content": question}]
-    with _charged(user):
-        answer = ask_ai(_messages(chat["context"], turns))
+    async with _charged(user):
+        answer = await ask_ai(_messages(chat["context"], turns))
     return {
         **chat,
         "turns": [*turns, {"role": "assistant", "content": answer}],

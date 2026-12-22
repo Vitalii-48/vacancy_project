@@ -1,7 +1,7 @@
 import logging
 
 from django.conf import settings
-from openai import OpenAI, OpenAIError, RateLimitError
+from openai import AsyncOpenAI, OpenAIError, RateLimitError
 
 from .constants import AI_MAX_TOKENS
 from .exceptions import AIError
@@ -13,26 +13,27 @@ TRUNCATED_NOTE = "\n\n(Відповідь обрізано через ліміт
 BUSY = "AI зараз перевантажений. Спробуйте за хвилину."
 
 
-def ask_ai(messages: list[dict]) -> str:
+async def ask_ai(messages: list[dict]) -> str:
     """Send the chat to the AI provider. Any problem becomes a short AIError."""
     if not (settings.AI_API_KEY and settings.AI_MODEL):
         logger.error("AI is not configured (AI_API_KEY / AI_MODEL)")
         raise AIError(UNAVAILABLE)
 
     # OpenAI-compatible API: Groq, OpenRouter and others differ only by AI_BASE_URL.
-    client = OpenAI(
-        api_key=settings.AI_API_KEY,
-        base_url=settings.AI_BASE_URL,
-        timeout=settings.AI_TIMEOUT,
-        max_retries=1,
-    )
+    # The async client does not block the server while it waits for the provider.
     try:
-        response = client.chat.completions.create(
-            model=settings.AI_MODEL,
-            messages=messages,
-            temperature=0.2,
-            max_tokens=AI_MAX_TOKENS,
-        )
+        async with AsyncOpenAI(
+            api_key=settings.AI_API_KEY,
+            base_url=settings.AI_BASE_URL,
+            timeout=settings.AI_TIMEOUT,
+            max_retries=1,
+        ) as client:
+            response = await client.chat.completions.create(
+                model=settings.AI_MODEL,
+                messages=messages,
+                temperature=0.2,
+                max_tokens=AI_MAX_TOKENS,
+            )
     except RateLimitError:
         logger.warning("AI rate limit reached")
         raise AIError(BUSY) from None
