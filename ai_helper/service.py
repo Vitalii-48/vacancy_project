@@ -1,4 +1,5 @@
 import hashlib
+import logging
 from contextlib import asynccontextmanager
 
 from django.core.cache import cache
@@ -10,6 +11,10 @@ from .constants import AI_MAX_FOLLOWUPS, VACANCY_TEXT_CACHE_TTL, VACANCY_TEXT_FA
 from .exceptions import AIChatError
 from .limits import refund_request, spend_request
 from .page_text import fetch_vacancy_text
+
+
+logger = logging.getLogger(__name__)
+
 
 # Sources whose page we can load ourselves. Work.ua and Jooble block plain
 # requests (403), so for them the user pastes the vacancy text.
@@ -76,7 +81,10 @@ async def _charged(user):
     except BaseException:
         # BaseException, not Exception: when the browser disconnects, the task is
         # cancelled (CancelledError), and the user must not pay for a lost answer.
-        await refund_request(user, day)
+        try:
+            await refund_request(user, day)
+        except Exception:
+            logger.exception("Failed to refund AI request")
         raise
 
 
@@ -93,7 +101,10 @@ async def load_vacancy_text(vacancy: Vacancy) -> str | None:
     key = f"ai:vacancy_text:{vacancy.pk}"
     cached = await cache.aget(key)
     if cached is not None:
+        logger.debug("Vacancy text cache hit: vacancy_id=%s", vacancy.pk)
         return cached or None  # "" means: the last load failed
+
+    logger.debug("Vacancy text cache miss: vacancy_id=%s", vacancy.pk)
 
     text = await fetch_vacancy_text(vacancy.link)
     await cache.aset(

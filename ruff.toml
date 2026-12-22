@@ -1,0 +1,7 @@
+# Linter settings. CI runs `ruff check .` with these rules.
+line-length = 100
+exclude = ["migrations"]
+
+[lint]
+# E4, E7, E9, F: basic errors (unused imports and variables, syntax). B: likely bugs.
+select = ["E4", "E7", "E9", "F", "B"]

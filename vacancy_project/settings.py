@@ -143,8 +143,12 @@ LOGGING = {
     "handlers": {
         "console": {"class": "logging.StreamHandler", "formatter": "simple"},
     },
-    # Everything (accounts, telegram_bot, ...) goes to the console from WARNING up.
+    # Everything else goes to the console from WARNING up.
     "root": {"handlers": ["console"], "level": "WARNING"},
-    # Our jobs app is more talkative: INFO and up (parser runs, AI problems).
-    "loggers": {"jobs": {"level": "INFO"}},
+    # Our own apps are more talkative: INFO and up.
+    "loggers": {
+        "jobs": {"level": "INFO"},  # parser runs
+        "ai_helper": {"level": "INFO"},  # AI problems
+        "telegram_bot": {"level": "INFO"},
+    },
 }

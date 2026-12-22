@@ -32,4 +32,11 @@ jobs:
 
       - run: pip install -r requirements-dev.txt
 
+      - run: ruff check .
+
+      # Fails if a model was changed but its migration was forgotten.
+      - run: python manage.py makemigrations --check --dry-run
+        env:
+          DJANGO_SETTINGS_MODULE: vacancy_project.settings_test
+
       - run: python -m pytest

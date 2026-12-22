@@ -241,6 +241,16 @@ python -m pytest
 
 The tests need the required variables from `.env.example` (real or fake values: CI uses fake ones).
 
+GitHub Actions (`.github/workflows/ci.yml`) runs on every push and pull request to `main`: `ruff check .`
+(rules in `ruff.toml`), `makemigrations --check` (a forgotten migration fails the build) and `pytest`.
+Run the same locally before a commit:
+
+```bash
+ruff check .
+python manage.py makemigrations --check --dry-run
+python -m pytest
+```
+
 Tests mirror the project structure: `jobs/` is tested in `tests/jobs/`, `accounts/` in `tests/accounts/`,
 `ai_helper/` in `tests/ai_helper/`, `telegram_bot/` in `tests/bot/`.
 
@@ -409,6 +419,7 @@ vacancy_project/
 ├── tools/
 │   └── project_tree.py         # Prints the project tree for this README
 ├── pytest.ini                  # pytest settings
+├── ruff.toml                   # linter rules
 ├── requirements.txt            # Packages for the website (Render)
 ├── requirements-local.txt      # + packages for the local parsers (Work.ua, Robota.ua)
 ├── requirements-dev.txt        # + packages for tests and linting
