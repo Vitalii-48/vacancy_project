@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock
 import pytest
 from asgiref.sync import async_to_sync
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.test import AsyncClient
 from django.urls import reverse
 
@@ -16,6 +17,12 @@ from ai_helper.limits import refund_request, remaining_requests, spend_request
 from jobs.models import Vacancy
 
 User = get_user_model()
+
+@pytest.fixture(autouse=True)
+def clean_cache():
+    """The vacancy text cache lives in memory: every test starts with an empty one."""
+    cache.clear()
+
 
 def remaining(user):
     """The limit functions are async: tests call them through async_to_sync."""
@@ -408,3 +415,46 @@ def test_page_works_under_the_async_handler(user, vacancy, ai):
 
     assert response.status_code == 200
     assert "Підходить." in response.content.decode()
+
+
+
+# --- the vacancy page is not loaded again and again ---
+@pytest.mark.django_db
+def test_opening_the_page_again_does_not_load_the_vacancy_site_again(client, user, vacancy, monkeypatch):
+    fetch = AsyncMock(return_value="Опис вакансії. " * 30)
+    monkeypatch.setattr(ai_service, "fetch_vacancy_text", fetch)
+    client.force_login(user)
+
+    client.get(page_url(vacancy))
+    client.get(page_url(vacancy))
+    client.get(page_url(vacancy))
+
+    fetch.assert_awaited_once()
+
+
+@pytest.mark.django_db
+def test_failed_load_is_remembered_for_a_short_time(client, user, vacancy, monkeypatch):
+    fetch = AsyncMock(return_value=None)
+    monkeypatch.setattr(ai_service, "fetch_vacancy_text", fetch)
+    client.force_login(user)
+
+    client.get(page_url(vacancy))
+    client.get(page_url(vacancy))
+
+    fetch.assert_awaited_once()
+
+
+@pytest.mark.django_db
+def test_every_vacancy_has_its_own_cached_text(client, user, vacancy, monkeypatch):
+    other = Vacancy.objects.create(
+        title="Other", company="C", link="https://jobs.dou.ua/companies/c/vacancies/2/",
+        source=vacancy.source,
+    )
+    fetch = AsyncMock(return_value="Опис вакансії. " * 30)
+    monkeypatch.setattr(ai_service, "fetch_vacancy_text", fetch)
+    client.force_login(user)
+
+    client.get(page_url(vacancy))
+    client.get(page_url(other))
+
+    assert fetch.await_count == 2

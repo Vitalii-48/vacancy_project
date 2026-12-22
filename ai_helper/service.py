@@ -1,10 +1,12 @@
 import hashlib
 from contextlib import asynccontextmanager
 
+from django.core.cache import cache
+
 from jobs.models import Vacancy
 
 from .client import ask_ai
-from .constants import AI_MAX_FOLLOWUPS
+from .constants import AI_MAX_FOLLOWUPS, VACANCY_TEXT_CACHE_TTL, VACANCY_TEXT_FAILED_TTL
 from .exceptions import AIChatError
 from .limits import refund_request, spend_request
 from .page_text import fetch_vacancy_text
@@ -79,10 +81,25 @@ async def _charged(user):
 
 
 async def load_vacancy_text(vacancy: Vacancy) -> str | None:
-    """Text of the vacancy page if we can load it (DOU only), or None. Never saved."""
+    """Text of the vacancy page if we can load it (DOU only), or None.
+
+    The text is public, so it is cached for a short time: opening the AI page again
+    (or many users opening it) does not send a new request to the vacancy site.
+    A failed load is remembered too, as an empty string.
+    """
     if vacancy.source not in AUTO_LOAD_SOURCES:
         return None
-    return await fetch_vacancy_text(vacancy.link)
+
+    key = f"ai:vacancy_text:{vacancy.pk}"
+    cached = await cache.aget(key)
+    if cached is not None:
+        return cached or None  # "" means: the last load failed
+
+    text = await fetch_vacancy_text(vacancy.link)
+    await cache.aset(
+        key, text or "", VACANCY_TEXT_CACHE_TTL if text else VACANCY_TEXT_FAILED_TTL
+    )
+    return text
 
 
 async def start_analysis(user, vacancy: Vacancy, resume_text: str, vacancy_text: str = "") -> dict:
