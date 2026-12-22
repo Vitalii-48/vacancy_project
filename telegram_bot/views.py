@@ -1,46 +1,43 @@
-import hmac
-import json
-import logging
-
-from aiogram.types import Update
 from django.conf import settings
-from django.http import HttpResponse, HttpResponseBadRequest, HttpResponseForbidden
-from django.views.decorators.csrf import csrf_exempt
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.shortcuts import redirect, render
+from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
-from pydantic import ValidationError
 
-from .bot import create_bot, create_dispatcher
-
-logger = logging.getLogger(__name__)
-
-# One dispatcher for the whole process. Routers can be connected only once.
-dp = create_dispatcher()
+from .exceptions import LinkError
+from .queries import is_telegram_linked
+from .services import create_link_token, unlink_telegram
 
 
-@csrf_exempt  # Telegram is not a browser, it has no CSRF token
-@require_POST
-async def telegram_webhook(request):
-    """Take one update from Telegram and give it to aiogram."""
-    # Check the secret first. Compare in constant time.
-    expected = settings.TELEGRAM_WEBHOOK_SECRET
-    received = request.headers.get("X-Telegram-Bot-Api-Secret-Token", "")
-    # Compare bytes: compare_digest raises TypeError for a str with non-ASCII characters,
-    # and a strange header must give 403, not a server error.
-    if not expected or not hmac.compare_digest(received.encode(), expected.encode()):
-        return HttpResponseForbidden()
+@login_required  # only logged-in users, a guest goes to the login page
+@never_cache  # the page can contain a token, so the browser must not store it
+def telegram_connect(request):
+    link_url = None
 
+    # Creating a token changes data, so only POST is allowed to do it.
+    if request.method == "POST":
+        try:
+            token = create_link_token(request.user)
+        except LinkError as e:
+            # The text is written by us, so it is safe to show.
+            messages.error(request, str(e))
+        else:
+            link_url = f"https://t.me/{settings.TELEGRAM_BOT_USERNAME}?start={token}"
+
+    return render(request, "telegram_bot/connect.html", {
+        "is_linked": is_telegram_linked(request.user),
+        "link_url": link_url,
+    })
+
+
+@login_required
+@require_POST  # unlinking changes data, so only POST is allowed
+def telegram_unlink(request):
     try:
-        update = Update.model_validate(json.loads(request.body))
-    except (ValueError, ValidationError):
-        return HttpResponseBadRequest()
-
-    bot = create_bot()  # a new bot for this request only
-    try:
-        await dp.feed_update(bot, update)
-    except Exception:
-        # Always answer 200. Otherwise Telegram sends the same update again and again.
-        logger.exception("Error while handling update %s", update.update_id)
-    finally:
-        await bot.session.close()  # close the connection of this request
-
-    return HttpResponse("ok")
+        unlink_telegram(request.user)
+    except LinkError as e:
+        messages.error(request, str(e))
+    else:
+        messages.success(request, "Telegram відключено.")
+    return redirect("telegram_connect")

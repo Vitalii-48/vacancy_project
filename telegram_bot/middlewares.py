@@ -2,7 +2,7 @@ from aiogram import BaseMiddleware
 from aiogram.types import CallbackQuery, Message
 from asgiref.sync import sync_to_async
 
-from accounts.queries import get_user_by_telegram_id
+from telegram_bot.queries import get_user_by_telegram_id
 from telegram_bot.constants import NOT_LINKED_TEXT
 
 

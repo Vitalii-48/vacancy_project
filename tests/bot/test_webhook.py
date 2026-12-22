@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock
 import pytest
 from django.urls import reverse
 
-from telegram_bot import views as webhook_views
+from telegram_bot import webhook as webhook_views
 
 SECRET = "test-secret"
 # Django test client writes HTTP headers in this form.

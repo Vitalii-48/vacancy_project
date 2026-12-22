@@ -3,9 +3,9 @@ from aiogram.filters import Command, CommandObject, CommandStart
 from aiogram.types import Message
 from asgiref.sync import sync_to_async
 
-from accounts.exceptions import LinkError
-from accounts.queries import get_user_by_telegram_id
-from accounts.services import confirm_link
+from telegram_bot.exceptions import LinkError
+from telegram_bot.queries import get_user_by_telegram_id
+from telegram_bot.services import confirm_link
 from telegram_bot.constants import ABOUT_TEXT
 
 router = Router()

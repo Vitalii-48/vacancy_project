@@ -6,7 +6,7 @@ from aiogram.types import CallbackQuery, Message
 from asgiref.sync import async_to_sync
 from django.contrib.auth import get_user_model
 
-from accounts.models import TelegramLink
+from telegram_bot.models import TelegramLink
 from telegram_bot.middlewares import NOT_LINKED_TEXT, AuthMiddleware
 
 User = get_user_model()

@@ -231,7 +231,7 @@ python -m pytest
 The tests need the required variables from `.env.example` (real or fake values: CI uses fake ones).
 
 Tests mirror the project structure: `jobs/` is tested in `tests/jobs/`, `accounts/` in `tests/accounts/`,
-`ai_helper/` in `tests/ai_helper/`.
+`ai_helper/` in `tests/ai_helper/`, `telegram_bot/` in `tests/bot/`.
 
 | Area | Files |
 |---|---|
@@ -246,8 +246,8 @@ Tests mirror the project structure: `jobs/` is tested in `tests/jobs/`, `account
 | `check_ai` command | `tests/ai_helper/test_check_ai.py` |
 | Registration (form and views) | `tests/accounts/test_forms.py`, `tests/accounts/test_views.py` |
 | User admin (counters and sorting) | `tests/accounts/test_admin.py` |
-| Telegram linking (token, confirm, unlink, queries) | `tests/accounts/test_telegram_link.py` |
-| Telegram page on the site (access, token creation, unlink) | `tests/accounts/test_telegram_connect_view.py` |
+| Telegram linking (token, confirm, unlink, queries) | `tests/bot/test_link_services.py` |
+| Telegram page on the site (access, token creation, unlink) | `tests/bot/test_connect_view.py` |
 | Bot middleware, keyboards, webhook | `tests/bot/` |
 
 The bot code is async. Its tests run the async code with `async_to_sync`,
@@ -268,20 +268,20 @@ Each layer does one job:
 | Queries | `jobs/queries.py` | Read data: the list with status and period filters, sources, last run. |
 | Services | `jobs/services.py` | Change data: save vacancies and dates, set statuses, start parsing (`start_parse`, `run_now`). Uses transactions. |
 | Models | `jobs/models.py` | `Vacancy`, `UserVacancy`, `ParseRun`. |
-| Views | `jobs/views.py`, `accounts/views.py`, `ai_helper/views.py` | Take a request, return a page. No business logic. |
-| Errors | `jobs/exceptions.py`, `accounts/exceptions.py`, `ai_helper/exceptions.py` | Short errors whose text is safe to show to the user. |
+| Views | `jobs/views.py`, `accounts/views.py`, `ai_helper/views.py`, `telegram_bot/views.py` | Take a request, return a page. No business logic. |
+| Errors | `jobs/exceptions.py`, `accounts/exceptions.py`, `ai_helper/exceptions.py`, `telegram_bot/exceptions.py` | Short errors whose text is safe to show to the user. |
 | AI client | `ai_helper/client.py` | Talks to any OpenAI-compatible provider (`AI_BASE_URL`). Any provider error becomes a short `AIError`. |
 | AI service | `ai_helper/service.py` | Builds the prompt, chooses the vacancy text, spends and refunds the daily limit, keeps the chat state. |
 | AI limit | `ai_helper/limits.py` | Atomic daily counter (`AiUsage`). |
 | Vacancy text | `ai_helper/page_text.py` | Loads a vacancy page by our own link (allowed domains, timeout, size limit). |
 | Profile | `accounts/models.py`, `accounts/text.py` | Saved resume text and its cleaning. |
-| Bot | `telegram_bot/` | Telegram interface (aiogram) and its commands `run_bot` and `set_webhook`. Handlers call the same queries and services as the site. |
-| Account linking | `accounts/services.py` | One-time token links a Telegram ID to a site account. |
+| Bot | `telegram_bot/bot.py`, `handlers/`, `webhook.py` | Telegram interface (aiogram), the webhook and the commands `run_bot` and `set_webhook`. Handlers call the same queries and services as the site. |
+| Account linking | `telegram_bot/models.py`, `queries.py`, `services.py` | One-time token links a Telegram ID to a site account (`TelegramLink`, `TelegramLinkToken`). The site page `/telegram/` and the bot use the same services. |
 | Constants | `jobs/constants.py`, `ai_helper/constants.py` | Numbers and limits in one place (days, pauses, AI limits). No magic numbers in the code. |
 | Admin | `accounts/admin.py` | The user list with counters, editing users. |
 
-Dependencies go one way: `ai_helper` uses `jobs` and `accounts`; `telegram_bot` uses `jobs` and `accounts`.
-`jobs` and `accounts` know nothing about `ai_helper` or `telegram_bot`.
+Dependencies go one way: `ai_helper` uses `jobs` and `accounts`; `telegram_bot` uses `jobs`.
+`jobs`, `accounts` know nothing about `ai_helper` or `telegram_bot`; `accounts` and `telegram_bot` do not know each other.
 
 ### Filters
 
@@ -342,20 +342,26 @@ vacancy_project/
 │   └── management/commands/
 │       └── check_ai.py         # Test message to the AI provider
 │
-├── accounts/                   # Registration, login, Telegram linking, profile
-│   ├── models.py               # TelegramLink, TelegramLinkToken, Profile
+├── accounts/                   # Registration, login, profile
+│   ├── models.py               # Profile
 │   ├── admin.py                # User admin with counters
 │   ├── text.py                 # Cleaning of the resume text
-│   ├── services.py             # Link token, save and delete profile
+│   ├── services.py             # Save and delete profile
 │   ├── queries.py              # Read queries
-│   ├── exceptions.py           # LinkError, ProfileError
+│   ├── exceptions.py           # ProfileError
 │   ├── forms.py
 │   ├── views.py
 │   └── urls.py
 │
-├── telegram_bot/
+├── telegram_bot/               # Telegram: linking an account, the bot, the webhook
+│   ├── models.py               # TelegramLink, TelegramLinkToken
+│   ├── services.py             # Link token, confirm link, unlink
+│   ├── queries.py              # Is linked, user by Telegram ID
+│   ├── exceptions.py           # LinkError
+│   ├── views.py                # Site page: connect and unlink Telegram
+│   ├── urls.py                 # /telegram/, /telegram/unlink/, /telegram/webhook/
+│   ├── webhook.py              # Takes updates from Telegram
 │   ├── bot.py                  # Bot, dispatcher, menu commands
-│   ├── views.py                # Webhook: takes updates from Telegram
 │   ├── callbacks.py            # Button data classes
 │   ├── keyboards.py            # Buttons
 │   ├── middlewares.py          # Finds the site user by Telegram ID
@@ -366,14 +372,15 @@ vacancy_project/
 │       └── set_webhook.py      # Tell Telegram the webhook address
 │
 ├── tests/                      # pytest tests (same structure as the code)
-│   ├── accounts/               # test_admin, test_forms, test_views, test_telegram_*
+│   ├── accounts/               # test_admin, test_forms, test_views
 │   ├── ai_helper/              # test_ai, test_client, test_check_ai
-│   ├── bot/
+│   ├── bot/                    # test_link_services, test_connect_view, test_auth_middleware, test_webhook, test_keyboards
 │   └── jobs/                   # test_filters, test_services, test_views, test_sources, test_commands, parsers/
 │
 ├── templates/
 │   ├── base.html
-│   ├── accounts/               # register.html, login.html, telegram.html
+│   ├── accounts/               # register.html, login.html
+│   ├── telegram_bot/connect.html
 │   ├── ai_helper/analyze.html
 │   ├── jobs/vacancy_list.html
 │   └── admin/base_site.html

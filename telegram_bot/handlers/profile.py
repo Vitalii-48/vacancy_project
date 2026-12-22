@@ -3,8 +3,8 @@ from aiogram.filters import Command
 from aiogram.types import Message
 from asgiref.sync import sync_to_async
 
-from accounts.exceptions import LinkError
-from accounts.services import unlink_telegram
+from telegram_bot.exceptions import LinkError
+from telegram_bot.services import unlink_telegram
 from telegram_bot.middlewares import AuthMiddleware
 
 router = Router()

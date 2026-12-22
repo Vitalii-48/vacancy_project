@@ -5,10 +5,10 @@ import pytest
 from django.contrib.auth import get_user_model
 from django.utils import timezone
 
-from accounts.exceptions import LinkError
-from accounts.models import TelegramLink, TelegramLinkToken
-from accounts.queries import get_user_by_telegram_id, is_telegram_linked
-from accounts.services import confirm_link, create_link_token, unlink_telegram
+from telegram_bot.exceptions import LinkError
+from telegram_bot.models import TelegramLink, TelegramLinkToken
+from telegram_bot.queries import get_user_by_telegram_id, is_telegram_linked
+from telegram_bot.services import confirm_link, create_link_token, unlink_telegram
 
 User = get_user_model()
 
