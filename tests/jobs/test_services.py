@@ -165,6 +165,15 @@ class TestStartParse:
             start_parse(user=user, source=DOU)
 
     @pytest.mark.django_db
+    def test_cooldown_uses_its_own_constant_not_the_stuck_limit(self, user, monkeypatch):
+        monkeypatch.setattr(services, "PARSE_COOLDOWN", timedelta(minutes=10))
+        run = ParseRun.objects.create(source=DOU, status=ParseRun.Status.SUCCESS)
+        ParseRun.objects.filter(pk=run.pk).update(created_at=timezone.now() - timedelta(minutes=7))
+
+        with pytest.raises(ParseNotAllowed):  # 7 min < 10 min cooldown
+            start_parse(user=user, source=DOU)
+
+    @pytest.mark.django_db
     def test_start_parse_creates_running_record(self, monkeypatch, user):
         monkeypatch.setattr(services.threading, "Thread", Mock())
         run = start_parse(user=user, source=DOU)
@@ -217,6 +226,34 @@ class TestExecuteRun:
         assert run.error == "Внутрішня помилка"
         assert "secret" not in run.error
         assert run.finished_at is not None
+
+
+class TestExecuteRunTransaction:
+    @pytest.mark.django_db
+    def test_vacancies_and_success_status_are_saved_together(self, monkeypatch):
+        """If saving the run fails, the new vacancies must not stay in the database."""
+        monkeypatch.setitem(services.ALL_PARSERS, DOU, lambda days: PARSED_ITEMS)
+        run = ParseRun.objects.create(source=DOU)
+        original_save = ParseRun.save
+
+        def save_fails_on_success(self, *args, **kwargs):
+            if self.status == ParseRun.Status.SUCCESS:
+                raise RuntimeError("database is gone")
+            return original_save(self, *args, **kwargs)
+
+        monkeypatch.setattr(ParseRun, "save", save_fails_on_success)
+
+        _execute_run(run.pk)
+
+        run = ParseRun.objects.get(pk=run.pk)
+        assert Vacancy.objects.count() == 0  # rolled back with the run
+        assert run.status == ParseRun.Status.FAILED
+        assert run.new_count == 0
+        assert run.error == "Внутрішня помилка"
+
+    @pytest.mark.django_db
+    def test_missing_run_does_not_crash_the_thread(self):
+        _execute_run(999999)  # must just return
 
 
 class TestStartParseAll:

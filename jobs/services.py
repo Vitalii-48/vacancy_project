@@ -133,28 +133,45 @@ def run_now(source: str) -> ParseRun:
     return ParseRun.objects.get(pk=run.pk)
 
 
+def _mark_failed(run: ParseRun, error: str) -> None:
+    run.status = ParseRun.Status.FAILED
+    run.new_count = 0
+    run.error = error
+    run.finished_at = timezone.now()
+    run.save(update_fields=["status", "new_count", "error", "finished_at"])
+
+
 def _execute_run(run_id: int) -> None:
     """Run the parser and save the result. Works in a background thread."""
-    run = ParseRun.objects.get(pk=run_id)
     try:
-        items = ALL_PARSERS[run.source](days=run.days)
-        run.new_count = ingest_vacancies(run.source, items)
-        run.status = ParseRun.Status.SUCCESS
-    except ParserError as e:
-        # Our own message: safe to store and show.
-        run.status = ParseRun.Status.FAILED
-        run.error = str(e)[:255]
-    except Exception:
-        logger.exception("Unexpected error in run %s", run_id)
-        run.status = ParseRun.Status.FAILED
-        run.error = "Внутрішня помилка"  # no technical details for the user
-    finally:
-        run.finished_at = timezone.now()
-        run.save(update_fields=["status", "new_count", "error", "finished_at"])
+        try:
+            run = ParseRun.objects.get(pk=run_id)
+        except ParseRun.DoesNotExist:
+            logger.error("Run %s does not exist", run_id)
+            return
+
+        try:
+            # The slow part (network) is OUTSIDE the transaction: no long-open transaction.
+            items = ALL_PARSERS[run.source](days=run.days)
+
+            # New vacancies and the "success" status are ONE operation: both are saved
+            # or neither. Otherwise a crash between them leaves vacancies in the database
+            # and a run that is later closed as "Timed out".
+            with transaction.atomic():
+                run.new_count = ingest_vacancies(run.source, items)
+                run.status = ParseRun.Status.SUCCESS
+                run.finished_at = timezone.now()
+                run.save(update_fields=["status", "new_count", "finished_at"])
+        except ParserError as e:
+            # Our own message: safe to store and show.
+            _mark_failed(run, str(e)[:255])
+        except Exception:
+            logger.exception("Unexpected error in run %s", run_id)
+            _mark_failed(run, "Внутрішня помилка")  # no technical details for the user
 
         # Clean up old vacancies after every parser run.
         cleanup_quietly()
-
+    finally:
         # Every thread has its own database connection: close it.
         connection.close()
 
@@ -177,7 +194,7 @@ def start_parse_all(user) -> tuple[list[str], list[str]]:
 def delete_old_vacancies(days: int = CLEANUP_DAYS) -> int:
     """Delete old vacancies that no user applied to. Return how many."""
     if days <= DEFAULT_DAYS:
-        raise ValueError(f"days must be greater than {DEFAULT_DAYS}")
+        raise ValueError(f"days must be greater than  {DEFAULT_DAYS}")
 
     cutoff = timezone.now() - timedelta(days=days)
     _, details = (
