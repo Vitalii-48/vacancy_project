@@ -1,8 +1,7 @@
-from datetime import date,timedelta
+from datetime import date, timedelta
 from unittest.mock import Mock
 
 import pytest
-from django.contrib.auth import get_user_model
 from django.utils import timezone
 
 from jobs import services
@@ -17,9 +16,6 @@ from jobs.services import (
     start_parse_all
 )
 
-
-
-User = get_user_model()
 
 DOU = Vacancy.Source.DOU.value
 
@@ -70,14 +66,13 @@ def recent_run():
     return ParseRun.objects.create(source=DOU, status=ParseRun.Status.SUCCESS)
 
 
+@pytest.mark.django_db
 class TestIngestVacancies:
-    @pytest.mark.django_db
     def test_saves_new_vacancies(self):
         count = ingest_vacancies(DOU, PARSED_ITEMS)
         assert count == 2
         assert Vacancy.objects.count() == 2
 
-    @pytest.mark.django_db
     def test_skips_duplicates(self):
         ingest_vacancies(DOU, PARSED_ITEMS)
         count_dubl = ingest_vacancies(DOU, PARSED_ITEMS)
@@ -85,16 +80,15 @@ class TestIngestVacancies:
         assert Vacancy.objects.count() == 2
 
 
+@pytest.mark.django_db
 class TestSetVacancyStatus:
-    @pytest.mark.django_db
-    def test_applied(self, user, vacancy, action=APPLIED):
-        set_vacancy_status(user=user, vacancy=vacancy, action=action)
+    def test_applied(self, user, vacancy):
+        set_vacancy_status(user=user, vacancy=vacancy, action=APPLIED)
 
         state = UserVacancy.objects.get(user=user, vacancy=vacancy)
         assert state.applied is True
         assert state.is_irrelevant is False
 
-    @pytest.mark.django_db
     def test_change_vacancy_status(self, user, vacancy):
         set_vacancy_status(user=user, vacancy=vacancy, action=APPLIED)
         set_vacancy_status(user=user, vacancy=vacancy, action=IRRELEVANT)
@@ -104,7 +98,6 @@ class TestSetVacancyStatus:
         assert state.is_irrelevant is True
         assert UserVacancy.objects.count() == 1
 
-    @pytest.mark.django_db
     def test_reset(self, user, vacancy):
         set_vacancy_status(user=user, vacancy=vacancy, action=APPLIED)
         set_vacancy_status(user=user, vacancy=vacancy, action=RESET)
@@ -113,7 +106,6 @@ class TestSetVacancyStatus:
         assert state.applied is False
         assert state.is_irrelevant is False
 
-    @pytest.mark.django_db
     def test_statuses_are_separate_for_each_user(self, user, other_user, vacancy):
         set_vacancy_status(user=user, vacancy=vacancy, action=APPLIED)
         set_vacancy_status(user=other_user, vacancy=vacancy, action=IRRELEVANT)
@@ -127,8 +119,8 @@ class TestSetVacancyStatus:
         assert second.is_irrelevant is True
 
 
+@pytest.mark.django_db
 class TestStartParse:
-    @pytest.mark.django_db
     def test_run_always_collects_the_maximum_period(self, user, no_threads):
         run = start_parse(user=user, source=DOU)
 
@@ -140,7 +132,6 @@ class TestStartParse:
         with pytest.raises(ParseNotAllowed):
             start_parse(None, "unknown")
 
-    @pytest.mark.django_db
     def test_start_parse_rejects_run_during_cooldown(self,user):
         ParseRun.objects.create(
             source=DOU,
@@ -150,7 +141,6 @@ class TestStartParse:
         with pytest.raises(ParseNotAllowed):
             start_parse(user=user, source=DOU)
 
-    @pytest.mark.django_db
     def test_cooldown_uses_its_own_constant_not_the_stuck_limit(self, user, monkeypatch):
         monkeypatch.setattr(services, "PARSE_COOLDOWN", timedelta(minutes=10))
         run = ParseRun.objects.create(source=DOU, status=ParseRun.Status.SUCCESS)
@@ -159,7 +149,6 @@ class TestStartParse:
         with pytest.raises(ParseNotAllowed):  # 7 min < 10 min cooldown
             start_parse(user=user, source=DOU)
 
-    @pytest.mark.django_db
     def test_start_parse_creates_running_record(self, monkeypatch, user):
         monkeypatch.setattr(services.threading, "Thread", Mock())
         run = start_parse(user=user, source=DOU)
@@ -167,8 +156,8 @@ class TestStartParse:
         assert ParseRun.objects.count() == 1
 
 
+@pytest.mark.django_db
 class TestExecuteRun:
-    @pytest.mark.django_db
     def test_marks_run_as_success(self, monkeypatch):
         def fake_parser(days):
             return PARSED_ITEMS
@@ -183,7 +172,6 @@ class TestExecuteRun:
         assert run.new_count == 2
         assert run.finished_at is not None
 
-    @pytest.mark.django_db
     def test_returns_error_and_failed_record(self, monkeypatch):
         def fake_parser(days):
             raise ParserError("test error")
@@ -197,7 +185,6 @@ class TestExecuteRun:
         assert run.error == "test error"
         assert run.finished_at is not None
 
-    @pytest.mark.django_db
     def test_hides_technical_details_on_unexpected_error(self, monkeypatch):
         def fake_parser(days):
             raise ValueError("secret technical details")
@@ -214,8 +201,8 @@ class TestExecuteRun:
         assert run.finished_at is not None
 
 
+@pytest.mark.django_db
 class TestExecuteRunTransaction:
-    @pytest.mark.django_db
     def test_vacancies_and_success_status_are_saved_together(self, monkeypatch):
         """If saving the run fails, the new vacancies must not stay in the database."""
         monkeypatch.setitem(services.ALL_PARSERS, DOU, lambda days: PARSED_ITEMS)
@@ -237,13 +224,12 @@ class TestExecuteRunTransaction:
         assert run.new_count == 0
         assert run.error == "Внутрішня помилка"
 
-    @pytest.mark.django_db
     def test_missing_run_does_not_crash_the_thread(self):
         _execute_run(999999)  # must just return
 
 
+@pytest.mark.django_db
 class TestStartParseAll:
-    @pytest.mark.django_db
     def test_skips_cooldown_source_and_starts_others(
         self, user, recent_run,no_threads
     ):
@@ -257,8 +243,8 @@ class TestStartParseAll:
             start_parse(None, Vacancy.Source.WORK.value)
 
 
+@pytest.mark.django_db
 class TestDeleteVacancies:
-    @pytest.mark.django_db
     def test_execute_run_calls_cleanup(self, monkeypatch):
         monkeypatch.setitem(services.ALL_PARSERS, DOU, lambda days: [])
         cleanup = Mock(return_value=0)
@@ -304,8 +290,8 @@ class TestDeleteOldVacancies:
             services.delete_old_vacancies(days=DEFAULT_DAYS)
 
 
+@pytest.mark.django_db
 class TestRunNow:
-    @pytest.mark.django_db
     def test_saves_a_successful_run(self, monkeypatch):
         monkeypatch.setitem(services.ALL_PARSERS, DOU, lambda days: PARSED_ITEMS)
 
@@ -314,7 +300,6 @@ class TestRunNow:
         assert run.status == ParseRun.Status.SUCCESS
         assert run.new_count == 2
 
-    @pytest.mark.django_db
     def test_works_for_a_local_source(self, monkeypatch):
         work = Vacancy.Source.WORK.value
         monkeypatch.setitem(services.ALL_PARSERS, work, lambda days: [])
@@ -324,7 +309,6 @@ class TestRunNow:
         assert run.source == work
         assert run.status == ParseRun.Status.SUCCESS
 
-    @pytest.mark.django_db
     def test_parser_error_is_saved_not_raised(self, monkeypatch):
         def broken(days):
             raise ParserError("test error")
@@ -341,14 +325,13 @@ class TestRunNow:
             services.run_now("unknown")
 
 
+@pytest.mark.django_db
 class TestIngestPublishedOn:
-    @pytest.mark.django_db
     def test_saves_the_publication_date(self):
         ingest_vacancies(DOU, [{**PARSED_ITEMS[0], "published_on": date(2026, 12, 10)}])
 
         assert Vacancy.objects.get().published_on == date(2026, 12, 10)
 
-    @pytest.mark.django_db
     def test_fills_the_missing_date_of_a_saved_vacancy(self):
         ingest_vacancies(DOU, PARSED_ITEMS[:1])
         assert Vacancy.objects.get().published_on is None
@@ -358,7 +341,6 @@ class TestIngestPublishedOn:
         assert count == 0
         assert Vacancy.objects.get().published_on == date(2026, 12, 10)
 
-    @pytest.mark.django_db
     def test_does_not_overwrite_a_known_date(self):
         ingest_vacancies(DOU, [{**PARSED_ITEMS[0], "published_on": date(2026, 12, 10)}])
 
