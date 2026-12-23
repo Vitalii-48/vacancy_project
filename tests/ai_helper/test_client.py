@@ -69,7 +69,8 @@ def test_returns_the_clean_answer(monkeypatch):
 
 
 def test_marks_an_answer_cut_by_the_token_limit(monkeypatch):
-    use_fake_openai(monkeypatch, AsyncMock(return_value=make_response("Half", finish_reason="length")))
+    response = make_response("Half", finish_reason="length")
+    use_fake_openai(monkeypatch, AsyncMock(return_value=response))
 
     assert ask() == "Half" + TRUNCATED_NOTE
 

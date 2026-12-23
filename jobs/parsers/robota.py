@@ -20,7 +20,7 @@ COMPANY_SELECTOR = "span.santa-mr-20"
 DATE_SELECTOR = "div.santa-typo-secondary.santa-text-black-500"
 DESCRIPTION_SELECTOR = "#description-wrap"
 
-REMOTE_KEYWORDS = ["дистанційно", "віддалено", "remote"]
+REMOTE_KEYWORDS = ["дистанційно", "віддален", "remote"]
 
 
 def _open_vacancy_list(browser: Browser) -> tuple[BrowserContext, Page]:
