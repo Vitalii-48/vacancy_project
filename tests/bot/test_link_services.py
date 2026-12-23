@@ -16,20 +16,6 @@ TG_ID = 111111
 OTHER_TG_ID = 222222
 
 
-@pytest.fixture
-def user():
-    return User.objects.create_user(
-        username="test", email="test@gmail.com", password="testpass",
-    )
-
-
-@pytest.fixture
-def other_user():
-    return User.objects.create_user(
-        username="user2", email="user2@example.com", password="testpass",
-    )
-
-
 class TestCreateLinkToken:
     @pytest.mark.django_db
     def test_saves_only_the_hash(self, user):

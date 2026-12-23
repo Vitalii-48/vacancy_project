@@ -14,13 +14,6 @@ User = get_user_model()
 TG_ID = 111111
 
 
-@pytest.fixture
-def user():
-    return User.objects.create_user(
-        username="test", email="test@gmail.com", password="testpass",
-    )
-
-
 def make_message():
     """A fake Message. spec makes isinstance(event, Message) true."""
     event = MagicMock(spec=Message)

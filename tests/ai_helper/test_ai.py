@@ -49,16 +49,6 @@ RESUME = "Junior Python developer. Django, PostgreSQL, pytest."
 
 
 @pytest.fixture
-def user():
-    return User.objects.create_user(username="test", email="test@gmail.com", password="testpass")
-
-
-@pytest.fixture
-def other_user():
-    return User.objects.create_user(username="user2", email="user2@gmail.com", password="testpass")
-
-
-@pytest.fixture
 def vacancy():
     return Vacancy.objects.create(
         title="Junior Python Developer",

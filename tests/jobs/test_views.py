@@ -20,12 +20,6 @@ RESET = "reset"
 
 
 @pytest.fixture()
-def user():
-    return User.objects.create_user(
-        username="test", email="test@gmail.com", password="testpass",
-    )
-
-@pytest.fixture()
 def vacancy():
     return Vacancy.objects.create(
         title="Junior Python Developer",

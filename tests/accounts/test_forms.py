@@ -1,13 +1,7 @@
 import pytest
 
-from accounts.forms import RegisterForm, User
+from accounts.forms import RegisterForm
 
-
-@pytest.fixture()
-def user():
-    return User.objects.create_user(
-        username="test", email="test@gmail.com", password="testpass",
-    )
 
 @pytest.mark.django_db
 def test_form_email_lower():

@@ -5,13 +5,7 @@ from django.urls import reverse
 
 User = get_user_model()
 
-@pytest.fixture
-def user(db):
-    return User.objects.create_user(
-        username="test",
-        email="test@gmail.com",
-        password="TestPass123!",
-    )
+
 @pytest.mark.django_db
 def test_authenticated_user_redirect_home(client, user):
     client.force_login(user)

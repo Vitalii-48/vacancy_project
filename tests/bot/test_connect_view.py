@@ -11,13 +11,6 @@ User = get_user_model()
 URL_NAME = "telegram_connect"
 
 
-@pytest.fixture
-def user():
-    return User.objects.create_user(
-        username="test", email="test@gmail.com", password="testpass",
-    )
-
-
 @pytest.mark.django_db
 def test_guest_is_sent_to_login(client):
     response = client.get(reverse(URL_NAME))
