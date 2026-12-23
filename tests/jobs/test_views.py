@@ -6,7 +6,7 @@ from django.contrib.auth import get_user_model
 from django.utils import timezone
 from django.urls import reverse
 
-from jobs.models import Vacancy
+from jobs.models import UserVacancy, Vacancy
 from jobs.services import set_vacancy_status
 
 User = get_user_model()
@@ -53,7 +53,7 @@ def test_guest_sees_single_vacancy_when_multiple_sources_exist(
     assert Vacancy.objects.count() == 2
 
 @pytest.mark.django_db
-def test_verification_of_valid_status(client, user):
+def test_invalid_status_falls_back_to_all(client, user):
     client.force_login(user)
     response = client.get(reverse("home"), {"status": "invalid_status"})
 
@@ -62,7 +62,7 @@ def test_verification_of_valid_status(client, user):
 
 # set_status    ===============
 @pytest.mark.django_db
-def test_check_action(client, user, vacancy):
+def test_unknown_action_returns_400(client, user, vacancy):
     client.force_login(user)
     response = client.post(reverse("set_status", args=[vacancy.pk]),
                         {"action": "unknown"})
@@ -70,7 +70,7 @@ def test_check_action(client, user, vacancy):
     assert response.status_code == 400
 
 @pytest.mark.django_db
-def test_valid_action(client, user, vacancy):
+def test_valid_action_redirects(client, user, vacancy):
     client.force_login(user)
     response = client.post(reverse("set_status", args=[vacancy.pk]),
                         {"action": "applied"})
@@ -78,16 +78,18 @@ def test_valid_action(client, user, vacancy):
     assert response.status_code == 302
 
 @pytest.mark.django_db
-def test_guest_cannot_set_status(client, user, vacancy):
+def test_guest_cannot_set_status(client, vacancy):
     response = client.post(
         reverse("set_status", args=[vacancy.pk]),
         {"action": "applied"},
     )
 
-    assert response.status_code == 302
+    # Success also returns 302, so check where it leads and that nothing was saved.
+    assert response.url.startswith(reverse("login"))
+    assert not UserVacancy.objects.exists()
 
 @pytest.mark.django_db
-def test_404(client, user, vacancy):
+def test_missing_vacancy_returns_404(client, user, vacancy):
     client.force_login(user)
     missing_id = vacancy.pk + 1
     response = client.post(

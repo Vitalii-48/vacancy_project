@@ -85,7 +85,7 @@ class TestIngestVacancies:
         assert Vacancy.objects.count() == 2
 
 
-class TestSetVacaancyStatus:
+class TestSetVacancyStatus:
     @pytest.mark.django_db
     def test_applied(self, user, vacancy, action=APPLIED):
         set_vacancy_status(user=user, vacancy=vacancy, action=action)
