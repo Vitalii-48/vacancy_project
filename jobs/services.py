@@ -2,6 +2,7 @@ import logging
 import threading
 from datetime import timedelta
 
+from django.contrib.sessions.models import Session
 from django.db import IntegrityError, connection, transaction
 from django.utils import timezone
 
@@ -224,12 +225,17 @@ def delete_old_runs(days: int = PARSE_RUN_KEEP_DAYS) -> int:
     return deleted
 
 
+def delete_expired_sessions() -> None:
+    """Delete sessions that are already expired (one DELETE query)."""
+    Session.objects.filter(expire_date__lt=timezone.now()).delete()
+
+
 def cleanup_quietly() -> None:
     """Cleanup must never break a parse run: a failure only goes to the log.
 
     Every task has its own try, so one failing task does not stop the others.
     """
-    for task in (delete_old_vacancies, delete_old_runs):
+    for task in (delete_old_vacancies, delete_old_runs, delete_expired_sessions):
         try:
             task()
         except Exception:
