@@ -109,7 +109,7 @@
           </tr>
         {% empty %}
           <tr>
-            <td colspan="7">
+            <td colspan="{% if user.is_authenticated %}7{% else %}5{% endif %}">
               {% if is_local_source %}Вакансій з цього джерела ще немає. Вони з'являються після локального оновлення.{% else %}Вакансій немає.{% endif %}
             </td>
           </tr>

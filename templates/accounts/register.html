@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block content %}
+<div class="card">
   <h1>Реєстрація</h1>
   <form method="post">
     {# CSRF token protects the form from forged requests #}
@@ -8,4 +9,5 @@
     <button type="submit">Зареєструватись</button>
   </form>
   <p>Вже є акаунт? <a href="{% url 'login' %}">Увійти</a></p>
+</div>
 {% endblock %}

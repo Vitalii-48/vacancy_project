@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block content %}
+<div class="card">
   <h1>Вхід</h1>
   <form method="post">
     {% csrf_token %}
@@ -9,4 +10,5 @@
     <button type="submit">Увійти</button>
   </form>
   <p>Немає акаунта? <a href="{% url 'register' %}">Зареєструватись</a></p>
+</div>
 {% endblock %}

@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block content %}
+<div class="page">
   <h1>Розбір вакансії з AI</h1>
   <p>
     <a href="{{ vacancy.link }}" target="_blank" rel="noopener noreferrer">{{ vacancy.title }}</a>
@@ -16,7 +17,7 @@
       <small>Підставляється автоматично, якщо сайт це дозволяє. Його можна виправити або вставити свій (скопіюйте зі сторінки вакансії).</small>
     </p>
     {% if vacancy_text_missing %}
-      <p><strong>⚠ Текст вакансії не завантажено. Вставте його зі сторінки вакансії в поле нижче. Без тексту вакансії точне порівняння неможливе.</strong></p>
+      <p class="warn">⚠ Текст вакансії не завантажено. Вставте його зі сторінки вакансії в поле нижче. Без тексту вакансії точне порівняння неможливе.</p>
     {% endif %}
     {{ form.vacancy_text.errors }}
     {{ form.vacancy_text }}
@@ -37,10 +38,10 @@
 
     {% if has_chat %}
       {% if no_description %}
-        <p><strong>⚠ Опису немає, висновок неточний.</strong></p>
+        <p class="warn">⚠ Опису немає, висновок неточний.</p>
       {% endif %}
       {% for turn in turns %}
-        <div>
+        <div class="turn {% if turn.role == "user" %}turn-user{% endif %}">
           <strong>{% if turn.role == "user" %}Ви{% else %}AI{% endif %}:</strong>
           {{ turn.content|linebreaks }}
         </div>
@@ -67,6 +68,7 @@
       <button type="submit" name="action" value="profile_delete">Видалити дані</button>
     {% endif %}
   </form>
+</div>
 
   <script>
     // Block a second submit while the first one runs (a double click would spend 2 requests).

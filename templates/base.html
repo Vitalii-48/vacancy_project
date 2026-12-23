@@ -6,16 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Vacancy{% endblock %}</title>
   <link rel="icon" href="{% static 'img/favicon-site.svg' %}" type="image/svg+xml">
-  <style>
-    table { border-collapse: collapse; width: 100%; }
-    th, td { border: 1px solid #ccc; padding: 6px 10px; text-align: left; vertical-align: top; }
-    th { background: #f3f3f3; }
-    /* Wide table scrolls inside its own box, the page itself does not */
-    .table-wrap { overflow-x: auto; }
-    /* Action buttons: one column, same width */
-    .actions form { margin: 0; }
-    .actions button { display: block; width: 100%; margin-bottom: 4px; }
-  </style>
+  <link rel="stylesheet" href="{% static 'css/site.css' %}">
 </head>
 <body>
   <nav>
@@ -31,7 +22,6 @@
       <a href="{% url 'register' %}">Реєстрація</a>
     {% endif %}
   </nav>
-  <hr>
     {% if messages %}
     <ul>
       {% for message in messages %}<li>{{ message }}</li>{% endfor %}
