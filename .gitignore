@@ -23,3 +23,7 @@ __pycache__/
 staticfiles/
 tools/
 *.log
+
+# Personal notes (local only)
+README-local.md
+README-local_ua.md
