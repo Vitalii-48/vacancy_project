@@ -49,7 +49,7 @@ def test_linked_user_reaches_the_handler(user):
 
     assert result == "handled"
     handler.assert_awaited_once_with(event, data)
-    assert data["user"] == user  # the handler receives the site user
+    assert data["user"] == user
 
 
 @pytest.mark.django_db
@@ -75,7 +75,6 @@ def test_unlinked_user_is_stopped_on_button_click():
 
     assert result is None
     handler.assert_not_awaited()
-    # A button click is answered with a popup.
     event.answer.assert_awaited_once_with(NOT_LINKED_TEXT, show_alert=True)
 
 
@@ -94,7 +93,7 @@ def test_inactive_user_is_stopped(user):
 
 
 @pytest.mark.django_db
-def test_update_without_telegram_user_is_stopped():
+def test_message_without_user_is_stopped():
     handler = AsyncMock()
     event = make_message()
 

@@ -14,10 +14,9 @@ class ResumeForm(forms.Form):
         widget=forms.Textarea(attrs={"rows": 12, "cols": 80, "maxlength": PROFILE_MAX_LENGTH}),
     )
 
-    # Optional: the user pastes the vacancy description. It is never saved.
     vacancy_text = forms.CharField(
         required=False,
-        max_length=MAX_VACANCY_TEXT * 3,  # cheap guard against huge input
+        max_length=MAX_VACANCY_TEXT * 3,
         widget=forms.Textarea(attrs={"rows": 8, "cols": 80, "maxlength": MAX_VACANCY_TEXT}),
     )
 
@@ -28,7 +27,6 @@ class ResumeForm(forms.Form):
         return text
 
     def clean_vacancy_text(self):
-        # The text of an ad is public: no contact cleaning, only normal line breaks.
         text = self.cleaned_data["vacancy_text"].replace("\r\n", "\n").replace("\r", "\n").strip()
         if len(text) > MAX_VACANCY_TEXT:
             raise forms.ValidationError(f"Максимум {MAX_VACANCY_TEXT} символів.")

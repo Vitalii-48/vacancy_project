@@ -2,13 +2,11 @@ from datetime import datetime, timedelta, date
 
 from jobs.constants import DEFAULT_DAYS
 
-# Words that mean "this job is for a beginner".
 JUNIOR_WORDS = {
     "junior", "trainee", "intern",
     "стажер", "стажист", "джуніор", "джун", "юніор",
 }
 
-# Words that mean "this job is for an experienced person".
 SENIOR_WORDS = {
     "middle", "mid", "senior", "lead", "staff",
     "мідл", "сеньйор", "сеніор", "тімлід", "тимлід",
@@ -17,7 +15,6 @@ SENIOR_WORDS = {
 
 def _words(text: str) -> set[str]:
     """Split text into separate lowercase words, without punctuation."""
-    # Replace every symbol that is not a letter or a digit with a space.
     cleaned = "".join(ch if ch.isalpha() else " " for ch in text.lower())
     return set(cleaned.split())
 
@@ -38,15 +35,14 @@ def is_junior_level(title: str, snippet: str = "") -> bool:
     5. No level anywhere: good.
     """
     title_words = _words(title)
-    if not JUNIOR_WORDS.isdisjoint(title_words):  # any junior word in title
+    if not JUNIOR_WORDS.isdisjoint(title_words):
         return True
-    if not SENIOR_WORDS.isdisjoint(title_words):  # any senior word in title
+    if not SENIOR_WORDS.isdisjoint(title_words):
         return False
 
     snippet_words = _words(snippet)
     if not JUNIOR_WORDS.isdisjoint(snippet_words):
         return True
-    # Good only if there is no senior word in the description.
     return SENIOR_WORDS.isdisjoint(snippet_words)
 
 

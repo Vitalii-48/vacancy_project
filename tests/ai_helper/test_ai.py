@@ -95,7 +95,7 @@ def post(client, vacancy, action, resume=RESUME, **extra):
 class TestResumeCleaning:
     """Contacts are removed from the resume text."""
 
-    def test_clean_removes_email_phone_and_handle_but_keeps_year_ranges(self):
+    def test_removes_contacts_but_keeps_years(self):
         text = "Python dev, me@mail.com, +380 50 123 45 67, @my_nick, 2020 - 2023 Django"
 
         result = clean_resume_text(text)
@@ -109,7 +109,7 @@ class TestResumeCleaning:
 class TestDailyLimit:
     """The counter of AI requests per day."""
 
-    def test_spend_stops_at_limit(self, user):
+    def test_cannot_go_over_the_limit(self, user):
         for _ in range(AI_DAILY_LIMIT):
             spend(user)
 
@@ -117,13 +117,13 @@ class TestDailyLimit:
             spend(user)
         assert remaining(user) == 0
 
-    def test_refund_gives_request_back(self, user):
+    def test_refund_returns_a_request(self, user):
         day = spend(user)
         refund(user, day)
 
         assert remaining(user) == AI_DAILY_LIMIT
 
-    def test_first_request_of_the_day_removes_old_counters_of_this_user(self, user):
+    def test_first_request_deletes_old_counters(self, user):
         other = User.objects.create_user(username="other", email="o@example.com", password="x")
         today = timezone.localdate()
         old = today - timedelta(days=AI_USAGE_KEEP_DAYS + 1)
@@ -131,11 +131,11 @@ class TestDailyLimit:
         for owner, day in [(user, old), (user, recent), (other, old)]:
             AiUsage.objects.create(user=owner, day=day, count=3)
 
-        spend(user)  # the first request today
+        spend(user)
 
         assert not AiUsage.objects.filter(user=user, day=old).exists()
-        assert AiUsage.objects.filter(user=user, day=recent).exists()  # still inside the period
-        assert AiUsage.objects.filter(user=other, day=old).exists()  # not this user's business
+        assert AiUsage.objects.filter(user=user, day=recent).exists()
+        assert AiUsage.objects.filter(user=other, day=old).exists()
         assert AiUsage.objects.filter(user=user, day=today).exists()
 
 
@@ -180,7 +180,7 @@ class TestAnalysis:
         assert remaining(user) == AI_DAILY_LIMIT - 1
         assert response.context["no_description"] is False
 
-    def test_analyze_warns_when_vacancy_page_is_not_loaded(self, client, user, vacancy, ai, monkeypatch):
+    def test_warns_when_there_is_no_vacancy_text(self, client, user, vacancy, ai, monkeypatch):
         monkeypatch.setattr(ai_service, "fetch_vacancy_text", AsyncMock(return_value=None))
         client.force_login(user)
 
@@ -188,7 +188,7 @@ class TestAnalysis:
 
         assert response.context["no_description"] is True
 
-    def test_failed_ai_gives_the_request_back(self, client, user, vacancy, ai):
+    def test_ai_error_returns_the_request(self, client, user, vacancy, ai):
         ai.side_effect = AIError("AI зараз недоступний.")
         client.force_login(user)
 
@@ -198,7 +198,7 @@ class TestAnalysis:
         assert "AI зараз недоступний" in response.content.decode()
         assert response.context["has_chat"] is False
 
-    def test_analyze_with_empty_text_costs_nothing(self, client, user, vacancy, ai):
+    def test_empty_text_costs_nothing(self, client, user, vacancy, ai):
         client.force_login(user)
 
         post(client, vacancy, "analyze", resume="   ")
@@ -227,16 +227,16 @@ class TestFollowUp:
 
         ai.assert_not_called()
 
-    def test_follow_up_is_refused_when_profile_changed(self, client, user, vacancy, ai):
+    def test_no_follow_up_after_profile_change(self, client, user, vacancy, ai):
         client.force_login(user)
         post(client, vacancy, "analyze")
 
         post(client, vacancy, "ask", resume="Totally different text", question="Що таке ORM?")
 
-        assert ai.call_count == 1  # only the analysis
-        assert remaining(user) == AI_DAILY_LIMIT - 1  # the refused question is free
+        assert ai.call_count == 1
+        assert remaining(user) == AI_DAILY_LIMIT - 1
 
-    def test_only_three_follow_ups_per_analysis(self, client, user, vacancy, ai):
+    def test_only_three_follow_ups(self, client, user, vacancy, ai):
         client.force_login(user)
         post(client, vacancy, "analyze")
         for _ in range(AI_MAX_FOLLOWUPS):
@@ -255,14 +255,14 @@ class TestFollowUp:
 
         assert response.context["has_chat"] is False
 
-    def test_follow_up_is_refused_when_vacancy_text_changed(self, client, user, vacancy, ai):
+    def test_no_follow_up_after_text_change(self, client, user, vacancy, ai):
         client.force_login(user)
         post(client, vacancy, "analyze", vacancy_text="First text")
 
         post(client, vacancy, "ask", vacancy_text="Second text", question="Що таке ORM?")
 
         assert ai.call_count == 1
-        assert remaining(user) == AI_DAILY_LIMIT - 1  # the refused question is free
+        assert remaining(user) == AI_DAILY_LIMIT - 1
 
     def test_follow_up_works_with_the_same_pasted_text(self, client, user, vacancy, ai):
         client.force_login(user)
@@ -281,16 +281,16 @@ class TestFollowUp:
         assert RESUME not in stored
         assert "Secret vacancy text" not in stored
 
-    def test_follow_up_sends_the_same_context_as_the_first_analysis(self, client, user, vacancy, ai):
+    def test_follow_up_sends_the_same_data(self, client, user, vacancy, ai):
         client.force_login(user)
         post(client, vacancy, "analyze", vacancy_text="Same text")
 
         post(client, vacancy, "ask", vacancy_text="Same text", question="Що таке ORM?")
 
         first, second = (call.args[0] for call in ai.call_args_list)
-        assert second[1] == first[1]  # the same message with the vacancy and the resume
+        assert second[1] == first[1]
         assert second[-1] == {"role": "user", "content": "Що таке ORM?"}
-        assert second[2]["role"] == "assistant"  # the first answer is kept in the chat
+        assert second[2]["role"] == "assistant"
 
 
 @pytest.mark.django_db
@@ -307,7 +307,6 @@ class TestProfile:
 
         assert response.status_code == 200
         assert Profile.objects.get(user=user).resume_text == "Python dev"
-        # The pasted vacancy text is not lost after saving the profile.
         assert response.context["form"]["vacancy_text"].value() == "Pasted text"
 
     def test_delete_profile(self, client, user, vacancy):
@@ -323,7 +322,7 @@ class TestProfile:
 class TestVacancyText:
     """The field with the vacancy text and its loading."""
 
-    def test_pasted_vacancy_text_is_used_without_loading_the_page(self, client, user, vacancy, ai, monkeypatch):
+    def test_uses_pasted_text(self, client, user, vacancy, ai, monkeypatch):
         fetch = AsyncMock(return_value=None)
         monkeypatch.setattr(ai_service, "fetch_vacancy_text", fetch)
         client.force_login(user)
@@ -342,7 +341,7 @@ class TestVacancyText:
         ai.assert_not_called()
         assert remaining(user) == AI_DAILY_LIMIT
 
-    def test_dou_page_puts_the_loaded_text_into_the_field(self, client, user, vacancy, ai):
+    def test_dou_text_fills_the_field(self, client, user, vacancy, ai):
         client.force_login(user)
 
         response = client.get(page_url(vacancy))
@@ -351,14 +350,14 @@ class TestVacancyText:
         assert response.context["vacancy_text_missing"] is False
 
     def test_page_warns_when_the_text_is_not_loaded(self, client, user, vacancy):
-        client.force_login(user)  # no_network: the page returns nothing
+        client.force_login(user)
 
         response = client.get(page_url(vacancy))
 
         assert response.context["vacancy_text_missing"] is True
         assert "Без тексту вакансії точне порівняння неможливе" in response.content.decode()
 
-    def test_work_page_does_not_try_to_load_the_text(self, client, user, work_vacancy, monkeypatch):
+    def test_work_text_is_not_loaded(self, client, user, work_vacancy, monkeypatch):
         fetch = AsyncMock(return_value="Some text. " * 40)
         monkeypatch.setattr(ai_service, "fetch_vacancy_text", fetch)
         client.force_login(user)
@@ -373,19 +372,19 @@ class TestVacancyText:
         monkeypatch.setattr(ai_service, "fetch_vacancy_text", fetch)
         client.force_login(user)
 
-        response = post(client, vacancy, "analyze")  # the field is empty
+        response = post(client, vacancy, "analyze")
 
         fetch.assert_not_called()
         assert response.context["no_description"] is True
 
-    def test_work_vacancy_with_pasted_text_has_a_description(self, client, user, work_vacancy, ai):
+    def test_pasted_work_text_is_used(self, client, user, work_vacancy, ai):
         client.force_login(user)
 
         response = post(client, work_vacancy, "analyze", vacancy_text="Pasted text")
 
         assert response.context["no_description"] is False
 
-    def test_opening_the_page_again_does_not_load_the_vacancy_site_again(self, client, user, vacancy, monkeypatch):
+    def test_vacancy_text_is_cached(self, client, user, vacancy, monkeypatch):
         fetch = AsyncMock(return_value="Опис вакансії. " * 30)
         monkeypatch.setattr(ai_service, "fetch_vacancy_text", fetch)
         client.force_login(user)
@@ -396,7 +395,7 @@ class TestVacancyText:
 
         fetch.assert_awaited_once()
 
-    def test_failed_load_is_remembered_for_a_short_time(self, client, user, vacancy, monkeypatch):
+    def test_failed_load_is_cached(self, client, user, vacancy, monkeypatch):
         fetch = AsyncMock(return_value=None)
         monkeypatch.setattr(ai_service, "fetch_vacancy_text", fetch)
         client.force_login(user)
@@ -406,7 +405,7 @@ class TestVacancyText:
 
         fetch.assert_awaited_once()
 
-    def test_every_vacancy_has_its_own_cached_text(self, client, user, vacancy, monkeypatch):
+    def test_each_vacancy_has_its_own_cache(self, client, user, vacancy, monkeypatch):
         other = Vacancy.objects.create(
             title="Other", company="C", link="https://jobs.dou.ua/companies/c/vacancies/2/",
             source=vacancy.source,
@@ -425,14 +424,14 @@ class TestVacancyText:
 class TestPageBehaviour:
     """Double submit, cancelled requests, async handler."""
 
-    def test_form_blocks_a_double_submit(self, client, user, vacancy):
+    def test_form_blocks_double_click(self, client, user, vacancy):
         client.force_login(user)
 
         content = client.get(page_url(vacancy)).content.decode()
 
         assert "data-once" in content
 
-    def test_cancelled_request_is_given_back(self, user):
+    def test_cancelled_request_is_returned(self, user):
         """A browser that disconnects cancels the task: the user must not pay for it."""
 
         async def run():
@@ -444,7 +443,7 @@ class TestPageBehaviour:
 
         assert remaining(user) == AI_DAILY_LIMIT
 
-    def test_page_works_under_the_async_handler(self, user, vacancy, ai):
+    def test_page_works_in_async_mode(self, user, vacancy, ai):
         async def run():
             client = AsyncClient()
             await client.aforce_login(user)

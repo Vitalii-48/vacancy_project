@@ -21,7 +21,7 @@ def test_current_filter_is_marked():
     assert "⬜ Усі" in texts
 
 
-def test_sources_keyboard_buttons_have_valid_status():
+def test_source_buttons_have_valid_status():
     from telegram_bot.keyboards import sources_keyboard
 
     keyboard = sources_keyboard([("DOU.ua", "DOU")])
@@ -33,7 +33,7 @@ def test_sources_keyboard_buttons_have_valid_status():
                 assert data.status == "all"
 
 
-def test_local_source_has_info_button_instead_of_refresh():
+def test_local_source_has_info_button():
     from telegram_bot.keyboards import sources_keyboard
 
     keyboard = sources_keyboard([("Work.ua", "Work.ua · лише локально")])

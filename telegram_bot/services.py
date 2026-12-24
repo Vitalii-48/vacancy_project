@@ -8,7 +8,6 @@ from django.utils import timezone
 from .exceptions import LinkError
 from .models import TelegramLink, TelegramLinkToken
 
-# How long a link is valid.
 TOKEN_LIFETIME = timedelta(minutes=15)
 
 
@@ -23,13 +22,12 @@ def create_link_token(user) -> str:
     if TelegramLink.objects.filter(user=user).exists():
         raise LinkError("Telegram уже підключено до цього акаунта.")
 
-    # Delete old unused tokens: only the newest link must work.
     TelegramLinkToken.objects.filter(user=user, used_at__isnull=True).delete()
 
-    token = secrets.token_urlsafe(32)  # random and safe to put in a URL
+    token = secrets.token_urlsafe(32)
     TelegramLinkToken.objects.create(
         user=user,
-        token_hash=_hash(token),  # we save only the hash
+        token_hash=_hash(token),
         expires_at=timezone.now() + TOKEN_LIFETIME,
     )
     return token
@@ -65,7 +63,6 @@ def confirm_link(token: str, telegram_id: int):
         with transaction.atomic():
             TelegramLink.objects.create(user=user, telegram_id=telegram_id)
     except IntegrityError:
-        # Two requests came at the same time and one was faster.
         raise LinkError("Не вдалося прив'язати. Спробуйте ще раз.") from None
 
     link_token.used_at = timezone.now()
@@ -80,6 +77,4 @@ def unlink_telegram(user) -> None:
     if not deleted:
         raise LinkError("Telegram не підключено.")
 
-    # No token of this user is needed after unlinking: unused ones must not work,
-    # used ones are history. The table does not collect dead rows.
     TelegramLinkToken.objects.filter(user=user).delete()

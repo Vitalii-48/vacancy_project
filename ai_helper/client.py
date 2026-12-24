@@ -19,8 +19,6 @@ async def ask_ai(messages: list[dict]) -> str:
         logger.error("AI is not configured (AI_API_KEY / AI_MODEL)")
         raise AIError(UNAVAILABLE)
 
-    # OpenAI-compatible API: Groq, OpenRouter and others differ only by AI_BASE_URL.
-    # The async client does not block the server while it waits for the provider.
     try:
         async with AsyncOpenAI(
             api_key=settings.AI_API_KEY,
@@ -38,7 +36,6 @@ async def ask_ai(messages: list[dict]) -> str:
         logger.warning("AI rate limit reached")
         raise AIError(BUSY) from None
     except OpenAIError:
-        # Details go to the log only. The user sees a short text.
         logger.exception("AI request failed")
         raise AIError(UNAVAILABLE) from None
 

@@ -15,25 +15,25 @@ class TestIsRecent:
 
 
 class TestIsJuniorLevel:
-    def test_returns_true_when_junior_in_title_even_with_senior(self):
+    def test_junior_in_title_wins_over_senior(self):
         assert is_junior_level("Junior/Senior Python Developer") is True
 
-    def test_returns_false_when_senior_word_in_title(self):
+    def test_senior_in_title_is_rejected(self):
         assert is_junior_level("Senior Python developer") is False
 
-    def test_returns_true_when_junior_in_description_even_with_senior(self):
+    def test_junior_in_text_wins_over_senior(self):
         assert is_junior_level("Python Developer", "junior or senior") is True
 
-    def test_returns_false_when_senior_word_in_description(self):
+    def test_senior_in_text_is_rejected(self):
         assert is_junior_level("Python Developer", "senior") is False
 
-    def test_returns_true_when_not_level_anywhere(self):
+    def test_no_level_is_accepted(self):
         assert is_junior_level("Developer", "developer") is True
 
 
 class TestIsPython:
-    def test_returns_true_when_python_in_title(self):
+    def test_finds_python_in_title(self):
         assert is_python("junior python developer") is True
 
-    def test_returns_false_when_python_not_mentioned(self):
+    def test_no_python_gives_false(self):
         assert is_python("Junior Java Developer") is False

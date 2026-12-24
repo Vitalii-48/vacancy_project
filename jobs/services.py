@@ -20,7 +20,6 @@ from .sources import LOCAL_SOURCES
 
 logger = logging.getLogger(__name__)
 
-# What each button does with the two flags.
 STATUS_FIELDS = {
     "applied": {"applied": True, "is_irrelevant": False},
     "irrelevant": {"applied": False, "is_irrelevant": True},
@@ -31,10 +30,8 @@ STATUS_FIELDS = {
 @transaction.atomic
 def ingest_vacancies(source: str, items: list[dict]) -> int:
     """Save new vacancies from a parser. Return how many are new."""
-    # Remove duplicates inside the batch.
     unique = {item["link"]: item for item in items}
 
-    # One query: which links are already in the database.
     existing = set(
         Vacancy.objects.filter(link__in=unique).values_list("link", flat=True)
     )
@@ -50,10 +47,8 @@ def ingest_vacancies(source: str, items: list[dict]) -> int:
         for link, item in unique.items()
         if link not in existing
     ]
-    # One query for all new vacancies; ignore_conflicts skips duplicates.
     Vacancy.objects.bulk_create(new, ignore_conflicts=True)
 
-    # Saved vacancies without a publication date get it when a parser finds one.
     to_fill = list(Vacancy.objects.filter(link__in=existing, published_on__isnull=True))
     for vacancy in to_fill:
         vacancy.published_on = unique[vacancy.link].get("published_on")
@@ -66,7 +61,6 @@ def ingest_vacancies(source: str, items: list[dict]) -> int:
 @transaction.atomic
 def set_vacancy_status(user, vacancy: Vacancy, action: str) -> None:
     """Set the status of a vacancy for ONE user."""
-    # Create the row if it does not exist, otherwise update it.
     UserVacancy.objects.update_or_create(
         user=user,
         vacancy=vacancy,
@@ -77,7 +71,6 @@ def set_vacancy_status(user, vacancy: Vacancy, action: str) -> None:
 def _close_stuck_runs(source: str) -> None:
     now = timezone.now()
 
-    # Close stalled parse runs: a "running" row older than the limit is dead.
     closed = ParseRun.objects.filter(
         source=source,
         status=ParseRun.Status.RUNNING,
@@ -89,16 +82,13 @@ def _close_stuck_runs(source: str) -> None:
 
 def start_parse(user, source: str) -> ParseRun:
     """Start parsing ONE web source in a background thread. Always the maximum period."""
-    # Local sources need a browser: the server never starts them.
     if source in LOCAL_SOURCES:
         raise ParseNotAllowed("Це джерело оновлюється лише локально.")
-    # Accept only known sources.
     if source not in WEB_PARSERS:
         raise ParseNotAllowed("Невідоме джерело.")
 
     _close_stuck_runs(source)
 
-    # The last run of this source must be old enough.
     now = timezone.now()
     last = ParseRun.objects.filter(source=source).first()
     if last and last.created_at > now - PARSE_COOLDOWN:
@@ -170,13 +160,11 @@ def _execute_run(run_id: int) -> None:
                 run.finished_at = timezone.now()
                 run.save(update_fields=["status", "new_count", "finished_at"])
         except ParserError as e:
-            # Our own message: safe to store and show.
             _mark_failed(run, str(e)[:255])
         except Exception:
             logger.exception("Unexpected error in run %s", run_id)
-            _mark_failed(run, "Внутрішня помилка")  # no technical details for the user
+            _mark_failed(run, "Внутрішня помилка")
 
-        # Clean up old vacancies after every parser run.
         cleanup_quietly()
     finally:
         # Every thread has its own database connection: close it.
@@ -191,7 +179,6 @@ def start_parse_all(user) -> tuple[list[str], list[str]]:
         try:
             start_parse(user, source)
         except ParseNotAllowed as e:
-            # One source on cooldown must not block the others.
             skipped.append(f"{label}: {e}")
         else:
             started.append(label)

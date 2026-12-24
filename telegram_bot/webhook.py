@@ -21,7 +21,6 @@ dp = create_dispatcher()
 @require_POST
 async def telegram_webhook(request):
     """Take one update from Telegram and give it to aiogram."""
-    # Check the secret first. Compare in constant time.
     expected = settings.TELEGRAM_WEBHOOK_SECRET
     received = request.headers.get("X-Telegram-Bot-Api-Secret-Token", "")
     # Compare bytes: compare_digest raises TypeError for a str with non-ASCII characters,
@@ -34,13 +33,13 @@ async def telegram_webhook(request):
     except (ValueError, ValidationError):
         return HttpResponseBadRequest()
 
-    bot = create_bot()  # a new bot for this request only
+    bot = create_bot()
     try:
         await dp.feed_update(bot, update)
     except Exception:
         # Always answer 200. Otherwise Telegram sends the same update again and again.
         logger.exception("Error while handling update %s", update.update_id)
     finally:
-        await bot.session.close()  # close the connection of this request
+        await bot.session.close()
 
     return HttpResponse("ok")

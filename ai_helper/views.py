@@ -53,7 +53,6 @@ async def _render(request, user, vacancy: Vacancy, form: ResumeForm):
         "followups_left": AI_MAX_FOLLOWUPS - chat["followups"] if chat else 0,
         "remaining": await remaining_requests(user),
         "profile_button": _profile_button(saved, current),
-        # The warning is shown whenever the field is empty.
         "vacancy_text_missing": not (form["vacancy_text"].value() or "").strip(),
     }
     # Rendering reads request.user and the messages lazily (synchronous database access),
@@ -70,11 +69,11 @@ async def _analyze(request, user, vacancy):
         form.add_error("resume_text", "Вставте текст з резюме.")
         return await _render(request, user, vacancy, form)
 
-    await request.session.apop(SESSION_KEY, None)  # a new analysis starts a new chat
+    await request.session.apop(SESSION_KEY, None)
     try:
         chat = await start_analysis(user, vacancy, text, form.cleaned_data["vacancy_text"])
     except AIError as e:
-        messages.error(request, str(e))  # the text is written by us, safe to show
+        messages.error(request, str(e))
     else:
         await request.session.aset(SESSION_KEY, chat)
     return await _render(request, user, vacancy, form)
@@ -148,11 +147,9 @@ async def ai_analyze(request, vacancy_id):
     vacancy = await aget_object_or_404(Vacancy, pk=vacancy_id)
 
     if request.method == "GET":
-        # Opening the page always starts clean: the old chat is erased.
         await request.session.apop(SESSION_KEY, None)
         form = ResumeForm(initial={
             "resume_text": await sync_to_async(get_profile_text)(user) or "",
-            # Loaded now (DOU only), so the user sees what the AI will get and can fix it.
             "vacancy_text": await load_vacancy_text(vacancy) or "",
         })
         return await _render(request, user, vacancy, form)

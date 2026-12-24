@@ -10,17 +10,15 @@ from .queries import is_telegram_linked
 from .services import create_link_token, unlink_telegram
 
 
-@login_required  # only logged-in users, a guest goes to the login page
+@login_required
 @never_cache  # the page can contain a token, so the browser must not store it
 def telegram_connect(request):
     link_url = None
 
-    # Creating a token changes data, so only POST is allowed to do it.
     if request.method == "POST":
         try:
             token = create_link_token(request.user)
         except LinkError as e:
-            # The text is written by us, so it is safe to show.
             messages.error(request, str(e))
         else:
             link_url = f"https://t.me/{settings.TELEGRAM_BOT_USERNAME}?start={token}"
@@ -32,7 +30,7 @@ def telegram_connect(request):
 
 
 @login_required
-@require_POST  # unlinking changes data, so only POST is allowed
+@require_POST
 def telegram_unlink(request):
     try:
         unlink_telegram(request.user)

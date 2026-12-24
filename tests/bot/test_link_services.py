@@ -23,7 +23,7 @@ class TestCreateLinkToken:
 
         row = TelegramLinkToken.objects.get(user=user)
         assert row.token_hash == hashlib.sha256(token.encode()).hexdigest()
-        assert row.token_hash != token  # the real token is never saved
+        assert row.token_hash != token
         assert row.used_at is None
         assert row.expires_at > timezone.now()
 
@@ -35,7 +35,7 @@ class TestCreateLinkToken:
         assert first != second
 
     @pytest.mark.django_db
-    def test_rejects_when_telegram_already_linked(self, user):
+    def test_no_new_token_when_already_linked(self, user):
         TelegramLink.objects.create(user=user, telegram_id=TG_ID)
 
         with pytest.raises(LinkError):
@@ -50,8 +50,8 @@ class TestCreateLinkToken:
 
         assert TelegramLinkToken.objects.filter(user=user).count() == 1
         with pytest.raises(LinkError):
-            confirm_link(old_token, TG_ID)  # the old link is dead
-        confirm_link(new_token, TG_ID)  # the new one works
+            confirm_link(old_token, TG_ID)
+        confirm_link(new_token, TG_ID)
 
 
 class TestConfirmLink:
@@ -80,7 +80,6 @@ class TestConfirmLink:
         with pytest.raises(LinkError):
             confirm_link(token, OTHER_TG_ID)
 
-        # Nothing changed after the second try.
         assert TelegramLink.objects.count() == 1
         assert TelegramLink.objects.get(user=user).telegram_id == TG_ID
 
@@ -108,7 +107,7 @@ class TestConfirmLink:
         assert TelegramLink.objects.count() == 0
 
     @pytest.mark.django_db
-    def test_rejects_telegram_linked_to_another_account(self, user, other_user):
+    def test_rejects_telegram_used_by_another_user(self, user, other_user):
         TelegramLink.objects.create(user=other_user, telegram_id=TG_ID)
         token = create_link_token(user)
 
@@ -116,13 +115,11 @@ class TestConfirmLink:
             confirm_link(token, TG_ID)
 
         assert not TelegramLink.objects.filter(user=user).exists()
-        # The token is not spent, because the whole operation failed.
         assert TelegramLinkToken.objects.get(user=user).used_at is None
 
     @pytest.mark.django_db
-    def test_rejects_when_account_already_has_telegram(self, user):
+    def test_rejects_user_who_already_has_telegram(self, user):
         token = create_link_token(user)
-        # Telegram was linked by another way after the token was made.
         TelegramLink.objects.create(user=user, telegram_id=OTHER_TG_ID)
 
         with pytest.raises(LinkError):
@@ -134,7 +131,7 @@ class TestConfirmLink:
 
 class TestQueries:
     @pytest.mark.django_db
-    def test_is_telegram_linked(self, user):
+    def test_shows_if_telegram_is_linked(self, user):
         assert is_telegram_linked(user) is False
 
         TelegramLink.objects.create(user=user, telegram_id=TG_ID)
@@ -175,16 +172,16 @@ class TestUnlinkTelegram:
             unlink_telegram(user)
 
     @pytest.mark.django_db
-    def test_no_token_of_the_user_is_left_after_unlinking(self, user):
+    def test_unlink_removes_user_tokens(self, user):
         token = create_link_token(user)
-        confirm_link(token, TG_ID)  # the token is now used
+        confirm_link(token, TG_ID)
 
         unlink_telegram(user)
 
         assert not TelegramLinkToken.objects.filter(user=user).exists()
 
     @pytest.mark.django_db
-    def test_tokens_of_other_users_are_not_touched(self, user, other_user):
+    def test_other_users_tokens_stay(self, user, other_user):
         create_link_token(other_user)
         TelegramLink.objects.create(user=user, telegram_id=TG_ID)
 
@@ -193,8 +190,7 @@ class TestUnlinkTelegram:
         assert TelegramLinkToken.objects.filter(user=other_user).count() == 1
 
     @pytest.mark.django_db
-    def test_unused_tokens_stop_working(self, user):
-        # A token was made, then Telegram got linked another way.
+    def test_old_links_stop_working(self, user):
         token = create_link_token(user)
         TelegramLink.objects.create(user=user, telegram_id=TG_ID)
 
@@ -204,7 +200,7 @@ class TestUnlinkTelegram:
             confirm_link(token, OTHER_TG_ID)
 
     @pytest.mark.django_db
-    def test_telegram_can_be_linked_to_another_account_after_unlink(
+    def test_telegram_can_move_to_another_user(
         self, user, other_user
     ):
         TelegramLink.objects.create(user=user, telegram_id=TG_ID)

@@ -48,7 +48,7 @@ def use_fake_openai(monkeypatch, create):
     monkeypatch.setattr(client_module, "AsyncOpenAI", lambda **kwargs: FakeClient(create))
 
 
-def test_base_url_is_passed_to_the_client(monkeypatch):
+def test_client_gets_the_base_url(monkeypatch):
     received = {}
 
     def fake_client(**kwargs):
@@ -68,7 +68,7 @@ def test_returns_the_clean_answer(monkeypatch):
     assert ask() == "Привіт"
 
 
-def test_marks_an_answer_cut_by_the_token_limit(monkeypatch):
+def test_marks_a_cut_answer(monkeypatch):
     response = make_response("Half", finish_reason="length")
     use_fake_openai(monkeypatch, AsyncMock(return_value=response))
 
@@ -82,7 +82,7 @@ def test_empty_answer_is_an_error(monkeypatch):
         ask()
 
 
-def test_not_configured_does_not_call_the_provider(settings, monkeypatch):
+def test_no_settings_means_no_ai_call(settings, monkeypatch):
     settings.AI_MODEL = ""
     provider = AsyncMock()
     monkeypatch.setattr(client_module, "AsyncOpenAI", provider)
@@ -93,7 +93,7 @@ def test_not_configured_does_not_call_the_provider(settings, monkeypatch):
     provider.assert_not_called()
 
 
-def test_provider_error_is_hidden_from_the_user(monkeypatch):
+def test_user_does_not_see_error_details(monkeypatch):
     use_fake_openai(monkeypatch, AsyncMock(side_effect=OpenAIError("secret details")))
 
     with pytest.raises(AIError) as error:

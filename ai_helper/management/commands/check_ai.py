@@ -19,6 +19,5 @@ class Command(BaseCommand):
         try:
             answer = async_to_sync(ask_ai)([{"role": "user", "content": "Скажи одне слово: привіт."}])
         except AIError as e:
-            # The real reason is in the log lines above this message.
             raise CommandError(f"{e} Причину дивіться у логах вище.") from None
         self.stdout.write(self.style.SUCCESS(f"Відповідь AI: {answer}"))

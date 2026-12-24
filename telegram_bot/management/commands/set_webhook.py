@@ -30,9 +30,8 @@ class Command(BaseCommand):
             await bot.set_webhook(
                 url,
                 secret_token=settings.TELEGRAM_WEBHOOK_SECRET,
-                # We use only messages and button clicks.
                 allowed_updates=["message", "callback_query"],
             )
-            await setup_commands(bot)  # menu list
+            await setup_commands(bot)
         finally:
             await bot.session.close()

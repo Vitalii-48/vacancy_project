@@ -1,10 +1,9 @@
 import re
 
-# Max length of the saved profile text (after cleaning).
 PROFILE_MAX_LENGTH = 1000
 
 EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
-HANDLE_RE = re.compile(r"(?<!\w)@\w{3,}")  # @username style contacts
+HANDLE_RE = re.compile(r"(?<!\w)@\w{3,}")
 # Digits with spaces, dots, dashes, brackets. No \n here, so lines are not glued.
 PHONE_RE = re.compile(r"\+?\d[\d \t().-]{7,}\d")
 

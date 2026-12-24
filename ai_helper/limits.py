@@ -21,7 +21,6 @@ async def remaining_requests(user) -> int:
 async def spend_request(user) -> date:
     """Take one request from today's limit. Return the day that was charged."""
     day = timezone.localdate()
-    # get_or_create handles two requests creating the row at the same time.
     _, created = await AiUsage.objects.aget_or_create(user=user, day=day)
     if created:
         # The first request of the day: drop this user's old counters, so the table

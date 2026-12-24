@@ -36,7 +36,6 @@ def test_get_shows_page_and_creates_no_token(client, user):
     assert response.status_code == 200
     assert response.context["is_linked"] is False
     assert response.context["link_url"] is None
-    # A page view must not change data. Only POST creates a token.
     assert TelegramLinkToken.objects.count() == 0
 
 
@@ -49,7 +48,6 @@ def test_post_creates_token_and_shows_link(client, user, settings):
 
     link_url = response.context["link_url"]
     assert link_url.startswith("https://t.me/test_bot?start=")
-    # The token from the link must match the hash saved in the database.
     token = link_url.split("start=")[1]
     row = TelegramLinkToken.objects.get(user=user)
     assert row.token_hash == hashlib.sha256(token.encode()).hexdigest()

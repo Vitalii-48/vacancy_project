@@ -10,7 +10,7 @@ jobs:
   test:
     runs-on: ubuntu-latest
     env:
-      # Фейкові значення: тести не ходять в інтернет і не чіпають реальну базу.
+      # Fake values: tests do not use the internet or the real database.
       V_SECRET_KEY: ci-test-secret-key
       DEBUG: "False"
       JOOBLE_API_KEY: ci-test-key

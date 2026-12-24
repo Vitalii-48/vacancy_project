@@ -9,7 +9,6 @@ from telegram_bot.middlewares import AuthMiddleware
 
 router = Router()
 router.message.filter(F.chat.type == "private")
-# Every handler in this router is protected.
 router.message.middleware(AuthMiddleware())
 router.callback_query.middleware(AuthMiddleware())
 
@@ -26,6 +25,6 @@ async def cmd_unlink(message: Message, user):
     try:
         await sync_to_async(unlink_telegram)(user)
     except LinkError as e:
-        await message.answer(str(e))  # our own text, safe to show
+        await message.answer(str(e))
         return
     await message.answer("Telegram відключено від акаунта.")

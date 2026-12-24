@@ -115,8 +115,7 @@ async def load_vacancy_text(vacancy: Vacancy) -> str | None:
 
 async def start_analysis(user, vacancy: Vacancy, resume_text: str, vacancy_text: str = "") -> dict:
     """First analysis. Return the new chat state (it is stored in the session)."""
-    # The vacancy text comes from the form: the page loaded it, or the user pasted it.
-    # No page loading here: the network call stays outside the charged block.
+    # The page is not loaded here: no network call inside the charged block.
     description = vacancy_text or None
     async with _charged(user):
         context = _build_context(vacancy, description, resume_text)
@@ -148,8 +147,6 @@ async def follow_up(
     if text_hash(vacancy_text) != chat.get("vacancy_hash", text_hash("")):
         raise AIChatError("Текст вакансії змінено. Натисніть «Проаналізувати» ще раз.")
 
-    # The hashes above prove that the texts are the same as in the first analysis,
-    # so the context built now is the same as the first one.
     context = _build_context(vacancy, vacancy_text or None, resume_text)
     turns = [*chat["turns"], {"role": "user", "content": question}]
     async with _charged(user):

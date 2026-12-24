@@ -14,8 +14,6 @@ class AiUsage(models.Model):
     count = models.PositiveSmallIntegerField(default=0)
 
     class Meta:
-        # One row per user per day. This index also serves lookups by user.
-        # The name differs from the old one: in PostgreSQL index names must be unique.
         constraints = [
             models.UniqueConstraint(fields=["user", "day"], name="unique_aiusage_user_day"),
         ]

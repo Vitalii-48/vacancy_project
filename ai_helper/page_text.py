@@ -12,19 +12,18 @@ logger = logging.getLogger(__name__)
 # We load only links of our own sources. The link comes from our database,
 # never from the user, and every redirect is checked too (no SSRF).
 ALLOWED_DOMAINS = ("jooble.org", "work.ua", "dou.ua", "robota.ua")
-TIMEOUT = httpx.Timeout(10.0, connect=5.0)  # per network step, seconds
+TIMEOUT = httpx.Timeout(10.0, connect=5.0)
 TOTAL_TIMEOUT = 20  # the whole download, so a slowly dripping server cannot hold us
 MAX_BYTES = 1_000_000
 MAX_REDIRECTS = 3
-MIN_CHARS = 200  # shorter text is treated as "no description"
-MAX_CHARS = 6000  # keeps the AI prompt small
+MIN_CHARS = 200
+MAX_CHARS = 6000
 # Block with the description, per site. If the block is not found (the site changed
 # its layout), the text of the whole page is used.
 DESCRIPTION_SELECTORS = {
     "dou.ua": "div.b-typo.vacancy-section",
 }
 
-# Tags that start a new line in the text. Inline tags (<b>, <a>) do not break a sentence.
 BLOCK_TAGS = ["p", "li", "div", "br", "h1", "h2", "h3", "h4", "h5", "h6", "tr", "ul", "ol"]
 
 
@@ -64,7 +63,6 @@ def _extract_text(html: bytes, url: str) -> str | None:
     for tag in soup(["script", "style", "noscript", "svg", "nav", "header", "footer", "form"]):
         tag.decompose()
 
-    # Take only the block with the description when we know it for this site.
     selector = _selector_for(url)
     node = soup.select_one(selector) if selector else None
     if selector and node is None:
@@ -102,7 +100,7 @@ async def _download(url: str) -> bytes:
                 async for chunk in response.aiter_bytes(65536):
                     size += len(chunk)
                     if size > MAX_BYTES:
-                        break  # a huge page: keep what we have
+                        break
                     chunks.append(chunk)
                 return b"".join(chunks)
     raise ValueError("too many redirects")

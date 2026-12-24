@@ -6,12 +6,10 @@
   --control-height: 30px;
 }
 
-/* Base */
 *, *::before, *::after { box-sizing: border-box; }
 body { font-family: "Segoe UI", Roboto, sans-serif; color: #333; margin: 0 20px 20px; }
 a { color: var(--primary); }
 
-/* One look and one height for all controls */
 button, .btn, select, input:not([type="hidden"]), textarea {
   font: inherit;
   border: 1px solid var(--border);
@@ -21,7 +19,6 @@ button, .btn, select, input:not([type="hidden"]), textarea {
 button, .btn, select, input:not([type="hidden"]) { min-height: var(--control-height); }
 textarea { width: 100%; }
 
-/* One style for all buttons and button-like links */
 button, .btn {
   display: inline-flex;
   align-items: center;
@@ -34,7 +31,6 @@ button, .btn {
 }
 button:hover, .btn:hover { background: var(--primary-hover); }
 
-/* Header */
 nav {
   display: flex;
   flex-wrap: wrap;
@@ -49,10 +45,8 @@ nav a { color: #fff; }
 nav form { margin: 0; }
 nav button { border-color: #fff; }
 
-/* Filters and the update button */
 body > form { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
 
-/* Table: a wide one scrolls inside its own box */
 .table-wrap { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; }
 th, td { border-bottom: 1px solid var(--border); padding: 8px 10px; text-align: left; vertical-align: top; }
@@ -60,17 +54,14 @@ th, tbody tr:nth-child(even) { background: var(--bg-soft); }
 .actions form { margin: 0 0 4px; }
 .actions button { width: 100%; margin-bottom: 4px; }
 
-/* Card for login and register */
 .card { max-width: 420px; border: 1px solid var(--border); border-radius: 6px; padding: 4px 20px 16px; }
 .card input:not([type="hidden"]) { display: block; width: 100%; }
 
-/* AI analysis page */
 .page { max-width: 800px; }
 .warn { background: #fff8e5; border-left: 3px solid #e0b400; padding: 8px 12px; }
 .turn { background: var(--bg-soft); border: 1px solid var(--border); border-radius: 6px; padding: 4px 14px; margin-bottom: 10px; }
 .turn-user { background: #e8f1f6; margin-left: 60px; }
 
-/* Phones */
 @media (max-width: 600px) {
   :root { --control-height: 42px; }
   body { margin: 0 10px 10px; }

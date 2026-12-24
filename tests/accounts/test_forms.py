@@ -4,7 +4,7 @@ from accounts.forms import RegisterForm
 
 
 @pytest.mark.django_db
-def test_form_email_lower():
+def test_email_is_saved_in_lowercase():
     form = RegisterForm(data={
         "username": "tester",
         "email": "TEST@GMAIL.COM",
@@ -17,7 +17,7 @@ def test_form_email_lower():
 
 
 @pytest.mark.django_db
-def test_form_duplicate_email(user):
+def test_same_email_is_rejected(user):
     form = RegisterForm(data={
         "username": "tester",
         "email": "TEST@GMAIL.COM",

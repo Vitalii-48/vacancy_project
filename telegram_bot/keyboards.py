@@ -20,7 +20,6 @@ def sources_keyboard(sources) -> InlineKeyboardMarkup:
     ]]
     for value, label in sources:
         if value in LOCAL_SOURCES:
-            # The same callback: the handler answers with "only local" in a popup.
             second = InlineKeyboardButton(
                 text="ℹ Лише локально",
                 callback_data=RunCb(source=value).pack(),
@@ -42,7 +41,6 @@ def sources_keyboard(sources) -> InlineKeyboardMarkup:
 
 def vacancies_keyboard(vacancies, source, status, page, pages) -> InlineKeyboardMarkup:
     """Filter buttons, one button per vacancy, Back/Next, then "to sources"."""
-    # Two rows of two: four long labels do not fit in one row.
     filter_buttons = [
         InlineKeyboardButton(
             text=f"✅ {label}" if value == status else f"⬜ {label}",            callback_data=ListCb(source=source, page=1, status=value).pack(),

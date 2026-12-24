@@ -19,12 +19,10 @@ from jobs.services import (
 
 DOU = Vacancy.Source.DOU.value
 
-# Names of the actions that set_vacancy_status accepts.
 APPLIED = "applied"
 IRRELEVANT = "irrelevant"
 RESET = "reset"
 
-# Two vacancies, as a parser would return them.
 PARSED_ITEMS = [
     {
     "title": "Junior Python Developer",
@@ -82,14 +80,14 @@ class TestIngestVacancies:
 
 @pytest.mark.django_db
 class TestSetVacancyStatus:
-    def test_applied(self, user, vacancy):
+    def test_mark_as_applied(self, user, vacancy):
         set_vacancy_status(user=user, vacancy=vacancy, action=APPLIED)
 
         state = UserVacancy.objects.get(user=user, vacancy=vacancy)
         assert state.applied is True
         assert state.is_irrelevant is False
 
-    def test_change_vacancy_status(self, user, vacancy):
+    def test_new_status_replaces_old(self, user, vacancy):
         set_vacancy_status(user=user, vacancy=vacancy, action=APPLIED)
         set_vacancy_status(user=user, vacancy=vacancy, action=IRRELEVANT)
 
@@ -98,7 +96,7 @@ class TestSetVacancyStatus:
         assert state.is_irrelevant is True
         assert UserVacancy.objects.count() == 1
 
-    def test_reset(self, user, vacancy):
+    def test_reset_clears_status(self, user, vacancy):
         set_vacancy_status(user=user, vacancy=vacancy, action=APPLIED)
         set_vacancy_status(user=user, vacancy=vacancy, action=RESET)
 
@@ -106,7 +104,7 @@ class TestSetVacancyStatus:
         assert state.applied is False
         assert state.is_irrelevant is False
 
-    def test_statuses_are_separate_for_each_user(self, user, other_user, vacancy):
+    def test_each_user_has_own_status(self, user, other_user, vacancy):
         set_vacancy_status(user=user, vacancy=vacancy, action=APPLIED)
         set_vacancy_status(user=other_user, vacancy=vacancy, action=IRRELEVANT)
 
@@ -121,18 +119,18 @@ class TestSetVacancyStatus:
 
 @pytest.mark.django_db
 class TestStartParse:
-    def test_run_always_collects_the_maximum_period(self, user, no_threads):
+    def test_run_uses_the_longest_period(self, user, no_threads):
         run = start_parse(user=user, source=DOU)
 
         run = ParseRun.objects.get(pk=run.pk)
         assert run.days == DEFAULT_DAYS
         assert run.started_by == user
 
-    def test_start_parser_rejects_unknown_source(self):
+    def test_unknown_source_is_rejected(self):
         with pytest.raises(ParseNotAllowed):
             start_parse(None, "unknown")
 
-    def test_start_parse_rejects_run_during_cooldown(self,user):
+    def test_cannot_run_again_too_soon(self,user):
         ParseRun.objects.create(
             source=DOU,
             started_by=user,
@@ -141,15 +139,15 @@ class TestStartParse:
         with pytest.raises(ParseNotAllowed):
             start_parse(user=user, source=DOU)
 
-    def test_cooldown_uses_its_own_constant_not_the_stuck_limit(self, user, monkeypatch):
+    def test_cooldown_uses_its_own_time_limit(self, user, monkeypatch):
         monkeypatch.setattr(services, "PARSE_COOLDOWN", timedelta(minutes=10))
         run = ParseRun.objects.create(source=DOU, status=ParseRun.Status.SUCCESS)
         ParseRun.objects.filter(pk=run.pk).update(created_at=timezone.now() - timedelta(minutes=7))
 
-        with pytest.raises(ParseNotAllowed):  # 7 min < 10 min cooldown
+        with pytest.raises(ParseNotAllowed):
             start_parse(user=user, source=DOU)
 
-    def test_start_parse_creates_running_record(self, monkeypatch, user):
+    def test_start_creates_running_record(self, monkeypatch, user):
         monkeypatch.setattr(services.threading, "Thread", Mock())
         run = start_parse(user=user, source=DOU)
         assert ParseRun.objects.get(pk=run.pk).status == ParseRun.Status.RUNNING
@@ -158,7 +156,7 @@ class TestStartParse:
 
 @pytest.mark.django_db
 class TestExecuteRun:
-    def test_marks_run_as_success(self, monkeypatch):
+    def test_good_run_is_marked_success(self, monkeypatch):
         def fake_parser(days):
             return PARSED_ITEMS
 
@@ -172,7 +170,7 @@ class TestExecuteRun:
         assert run.new_count == 2
         assert run.finished_at is not None
 
-    def test_returns_error_and_failed_record(self, monkeypatch):
+    def test_parser_error_marks_run_failed(self, monkeypatch):
         def fake_parser(days):
             raise ParserError("test error")
 
@@ -185,7 +183,7 @@ class TestExecuteRun:
         assert run.error == "test error"
         assert run.finished_at is not None
 
-    def test_hides_technical_details_on_unexpected_error(self, monkeypatch):
+    def test_unexpected_error_hides_details(self, monkeypatch):
         def fake_parser(days):
             raise ValueError("secret technical details")
 
@@ -203,7 +201,7 @@ class TestExecuteRun:
 
 @pytest.mark.django_db
 class TestExecuteRunTransaction:
-    def test_vacancies_and_success_status_are_saved_together(self, monkeypatch):
+    def test_vacancies_and_status_are_saved_together(self, monkeypatch):
         """If saving the run fails, the new vacancies must not stay in the database."""
         monkeypatch.setitem(services.ALL_PARSERS, DOU, lambda days: PARSED_ITEMS)
         run = ParseRun.objects.create(source=DOU)
@@ -219,18 +217,18 @@ class TestExecuteRunTransaction:
         _execute_run(run.pk)
 
         run = ParseRun.objects.get(pk=run.pk)
-        assert Vacancy.objects.count() == 0  # rolled back with the run
+        assert Vacancy.objects.count() == 0
         assert run.status == ParseRun.Status.FAILED
         assert run.new_count == 0
         assert run.error == "Внутрішня помилка"
 
     def test_missing_run_does_not_crash_the_thread(self):
-        _execute_run(999999)  # must just return
+        _execute_run(999999)
 
 
 @pytest.mark.django_db
 class TestStartParseAll:
-    def test_skips_cooldown_source_and_starts_others(
+    def test_waiting_source_is_skipped(
         self, user, recent_run,no_threads
     ):
         started, skipped = start_parse_all(user=user)
@@ -238,14 +236,14 @@ class TestStartParseAll:
         assert "DOU.ua" in skipped[0]
         assert started == ["Jooble"]
 
-    def test_start_parse_rejects_local_source(self):
+    def test_local_source_is_rejected(self):
         with pytest.raises(ParseNotAllowed, match="локально"):
             start_parse(None, Vacancy.Source.WORK.value)
 
 
 @pytest.mark.django_db
 class TestDeleteVacancies:
-    def test_execute_run_calls_cleanup(self, monkeypatch):
+    def test_run_starts_cleanup(self, monkeypatch):
         monkeypatch.setitem(services.ALL_PARSERS, DOU, lambda days: [])
         cleanup = Mock(return_value=0)
         monkeypatch.setattr(services, "cleanup_quietly", cleanup)
@@ -285,7 +283,7 @@ class TestDeleteOldVacancies:
         assert services.delete_old_vacancies() == 0
         assert Vacancy.objects.filter(pk=old.pk).exists()
 
-    def test_refuses_period_shorter_than_site_period(self):
+    def test_too_short_period_is_rejected(self):
         with pytest.raises(ValueError):
             services.delete_old_vacancies(days=DEFAULT_DAYS)
 
@@ -300,7 +298,7 @@ class TestRunNow:
         assert run.status == ParseRun.Status.SUCCESS
         assert run.new_count == 2
 
-    def test_works_for_a_local_source(self, monkeypatch):
+    def test_local_source_works(self, monkeypatch):
         work = Vacancy.Source.WORK.value
         monkeypatch.setitem(services.ALL_PARSERS, work, lambda days: [])
 
@@ -332,7 +330,7 @@ class TestIngestPublishedOn:
 
         assert Vacancy.objects.get().published_on == date(2026, 12, 10)
 
-    def test_fills_the_missing_date_of_a_saved_vacancy(self):
+    def test_adds_missing_date(self):
         ingest_vacancies(DOU, PARSED_ITEMS[:1])
         assert Vacancy.objects.get().published_on is None
 
@@ -341,7 +339,7 @@ class TestIngestPublishedOn:
         assert count == 0
         assert Vacancy.objects.get().published_on == date(2026, 12, 10)
 
-    def test_does_not_overwrite_a_known_date(self):
+    def test_known_date_is_not_changed(self):
         ingest_vacancies(DOU, [{**PARSED_ITEMS[0], "published_on": date(2026, 12, 10)}])
 
         ingest_vacancies(DOU, [{**PARSED_ITEMS[0], "published_on": date(2026, 12, 15)}])
@@ -374,7 +372,7 @@ class TestDeleteOldRuns:
         assert services.delete_old_runs() == 0
         assert ParseRun.objects.filter(pk=running.pk).exists()
 
-    def test_one_failing_task_does_not_stop_the_other(self, monkeypatch):
+    def test_one_failed_task_does_not_stop_others(self, monkeypatch):
         calls = []
 
         def broken():
@@ -384,6 +382,6 @@ class TestDeleteOldRuns:
         monkeypatch.setattr(services, "delete_old_vacancies", broken)
         monkeypatch.setattr(services, "delete_old_runs", lambda: calls.append("runs"))
 
-        services.cleanup_quietly()  # must not raise
+        services.cleanup_quietly()
 
         assert calls == ["runs"]

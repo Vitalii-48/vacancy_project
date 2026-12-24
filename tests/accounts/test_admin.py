@@ -8,7 +8,7 @@ User = get_user_model()
 
 
 @pytest.mark.django_db
-def test_shows_counters(admin_client):
+def test_admin_shows_counters(admin_client):
     user = User.objects.create_user("anna", "anna@example.com", "pass12345")
     vacancy = Vacancy.objects.create(
         title="t", company="c", link="https://x.com/1", source="DOU.ua"
@@ -25,7 +25,7 @@ def test_shows_counters(admin_client):
 # Columns 8, 9, 10 (counting from 1 in "o=") are the three counters.
 @pytest.mark.django_db
 @pytest.mark.parametrize("column", ["8", "9", "10", "-8", "-9", "-10"])
-def test_sort_by_counter_columns(admin_client, column):
+def test_admin_sorts_by_counters(admin_client, column):
     response = admin_client.get(reverse("admin:auth_user_changelist"), {"o": column})
 
     assert response.status_code == 200

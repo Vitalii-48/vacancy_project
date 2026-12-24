@@ -34,12 +34,12 @@ class TestFetchJooble:
             "company": company,
         }
 
-    def test_returns_empty_list_when_jobs_has_no_vacancies(self, monkeypatch):
+    def test_no_jobs_gives_empty_list(self, monkeypatch):
         response = self.make_response({"jobs": []})
         monkeypatch.setattr(jooble.requests, "post", Mock(return_value=response))
         assert fetch_joobl(api_key="test_key") == []
 
-    def test_returns_vacancies_when_jobs_has_vacancies(self, monkeypatch):
+    def test_jobs_are_returned(self, monkeypatch):
         job = self.make_job_item()
         response = self.make_response({"jobs": [job]})
 
@@ -52,7 +52,7 @@ class TestFetchJooble:
         assert result[0]["link"] == "https://ua.jooble.org/jdp/-8664513883653161081"
         assert result[0]["location"] == "Віддалено"
 
-    def test_raises_parser_error_when_network_fails(self, monkeypatch):
+    def test_network_error_raises_parser_error(self, monkeypatch):
         def fake_requests_post_error(*_args, **_kwargs):
             raise requests.RequestException("Network error")
 
@@ -60,7 +60,7 @@ class TestFetchJooble:
         with pytest.raises(ParserError):
             fetch_joobl(api_key="test_key")
 
-    def test_raises_parser_error_when_invalid_json(self, monkeypatch):
+    def test_bad_json_raises_parser_error(self, monkeypatch):
         response = Mock()
         response.json.side_effect = ValueError
 

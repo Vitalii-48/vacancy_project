@@ -11,7 +11,6 @@ from jobs.services import set_vacancy_status
 
 DOU = Vacancy.Source.DOU.value
 
-# Names of the actions that set_vacancy_status accepts.
 APPLIED = "applied"
 IRRELEVANT = "irrelevant"
 RESET = "reset"
@@ -63,7 +62,7 @@ def listed_links(client, **params):
 class TestVacancyList:
     """The home page: sources and status filter."""
 
-    def test_guest_sees_single_vacancy_when_multiple_sources_exist(self, client, vacancy, second_vacancy
+    def test_guest_sees_only_one_source(self, client, vacancy, second_vacancy
     ):
 
         response = client.get(reverse("home"))
@@ -73,7 +72,7 @@ class TestVacancyList:
         assert len(response.context["page_obj"]) == 1
         assert Vacancy.objects.count() == 2
 
-    def test_invalid_status_falls_back_to_all(self, client, user):
+    def test_bad_status_shows_all(self, client, user):
         client.force_login(user)
         response = client.get(reverse("home"), {"status": "invalid_status"})
 
@@ -124,7 +123,7 @@ class TestSetStatus:
 
         assert response.status_code == 404
 
-    def test_set_status_redirects_to_safe_next(self, client, user, vacancy):
+    def test_goes_back_to_next_page(self, client, user, vacancy):
         client.force_login(user)
         response = client.post(
             reverse("set_status", args=[vacancy.pk]),
@@ -134,7 +133,7 @@ class TestSetStatus:
         assert response.status_code == 302
         assert response["Location"] == "/?source=dou"
 
-    def test_set_status_blocks_external_next(self, client, user, vacancy):
+    def test_does_not_redirect_to_another_site(self, client, user, vacancy):
         client.force_login(user)
         response = client.post(
             reverse("set_status", args=[vacancy.pk]),
@@ -159,7 +158,7 @@ class TestRunParse:
         assert "лише локально" in content
         assert '<input type="hidden" name="source" value="Work.ua">' not in content
 
-    def test_server_refuses_to_parse_a_local_source(self, client):
+    def test_cannot_update_a_local_source(self, client):
         response = client.post(reverse("run_parse"), {"source": "Work.ua"})
 
         assert response.status_code == 302
@@ -185,19 +184,19 @@ class TestPeriodFilter:
 
         assert listed_links(client, period="two_days") == {"https://a.test/1"}
 
-    def test_unknown_date_falls_back_to_saved_date(self, client):
+    def test_no_date_uses_saved_date(self, client):
         make_vacancy("https://a.test/1", saved_days_ago=2)
         make_vacancy("https://a.test/2", saved_days_ago=20)
 
         assert listed_links(client, period="week") == {"https://a.test/1"}
         assert listed_links(client, period="month") == {"https://a.test/1", "https://a.test/2"}
 
-    def test_invalid_period_gives_default(self, client):
+    def test_bad_period_uses_default(self, client):
         response = client.get(reverse("home"), {"source": DOU, "period": "bad"})
 
         assert response.context["period"] == "week"
 
-    def test_applied_status_ignores_period(self, client, user):
+    def test_applied_list_ignores_period(self, client, user):
         old = make_vacancy("https://a.test/1", published_days_ago=40)
         set_vacancy_status(user, old, "applied")
         client.force_login(user)
@@ -206,21 +205,21 @@ class TestPeriodFilter:
 
         assert [v.link for v in response.context["page_obj"]] == ["https://a.test/1"]
 
-    def test_estimated_date_is_marked_with_a_footnote(self, client):
+    def test_guessed_date_has_a_note(self, client):
         make_vacancy("https://a.test/1", saved_days_ago=1)
 
         content = client.get(reverse("home"), {"source": DOU}).content.decode()
 
         assert "дата додавання в базу" in content
 
-    def test_known_date_has_no_footnote(self, client):
+    def test_known_date_has_no_note(self, client):
         make_vacancy("https://a.test/1", published_days_ago=1)
 
         content = client.get(reverse("home"), {"source": DOU}).content.decode()
 
         assert "дата додавання в базу" not in content
 
-    def test_period_is_kept_in_pagination_links(self, client):
+    def test_page_links_keep_the_period(self, client):
         for number in range(21):
             make_vacancy(f"https://a.test/{number}", published_days_ago=1)
 

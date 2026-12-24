@@ -20,4 +20,4 @@ class Command(BaseCommand):
             await setup_commands(bot)
             await dp.start_polling(bot)
         finally:
-            await bot.session.close()  # always close the connection
+            await bot.session.close()

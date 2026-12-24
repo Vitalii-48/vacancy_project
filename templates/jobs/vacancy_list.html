@@ -2,10 +2,8 @@
 {% block content %}
   <h1>Вакансії</h1>
 
-  {# Filters: source, status (logged-in users only) and period #}
   <form method="get">
     <select name="source">
-      {# Only registered users can choose "all sources" #}
       {% if user.is_authenticated %}<option value="">Всі джерела</option>{% endif %}
       {% for value, label in sources %}
         <option value="{{ value }}" {% if value == source %}selected{% endif %}>{{ label }}</option>
@@ -33,10 +31,8 @@
 
   {% if source %}
     {% if is_local_source %}
-      {# Local source: no update button, only a short note #}
       <p>{{ local_label }}: оновлюються лише локально (потрібен браузер).</p>
     {% else %}
-      {# Web source: guests too #}
       <form method="post" action="{% url 'run_parse' %}">
         {% csrf_token %}
         <input type="hidden" name="source" value="{{ source }}">
@@ -53,7 +49,6 @@
       </p>
     {% endif %}
   {% elif user.is_authenticated %}
-    {# "All sources": one button for the web sources and a short note about local ones #}
     <form method="post" action="{% url 'run_parse_all' %}">
       {% csrf_token %}
       <button type="submit">Оновити {{ web_label }}</button>
@@ -65,7 +60,6 @@
     <p><a href="{% url 'register' %}">Зареєструйтесь</a>, щоб бачити всі джерела.</p>
   {% endif %}
 
-  {# Vacancies table. Status and buttons are only for logged-in users #}
   <div class="table-wrap">
     <table>
       <thead>
@@ -121,7 +115,6 @@
     <p><small>* дата додавання в базу, дата публікації невідома.</small></p>
   {% endif %}
 
-  {# Pagination keeps the chosen filters #}
   {% if page_obj.has_other_pages %}
     <p>
       {% if page_obj.has_previous %}

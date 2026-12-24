@@ -56,32 +56,31 @@ def test_keeps_one_line_per_list_item(monkeypatch):
     assert text.splitlines()[-2:] == ["Django", "FastAPI"]
 
 
-def test_inline_tags_do_not_break_a_sentence(monkeypatch):
+def test_bold_and_links_stay_in_one_line(monkeypatch):
     use_page(monkeypatch, DOU_PAGE)
 
     assert "We need Python skills." in fetch_vacancy_text(DOU_LINK)
 
 
-def test_uses_the_whole_page_when_the_block_is_missing(monkeypatch):
+def test_uses_full_page_when_block_is_missing(monkeypatch):
     use_page(monkeypatch, "<html><body><p>%s</p></body></html>" % ("Whole page text. " * 20))
 
     assert "Whole page text." in fetch_vacancy_text(DOU_LINK)
 
 
-def test_other_sites_use_the_whole_page(monkeypatch):
+def test_other_sites_use_full_page(monkeypatch):
     use_page(monkeypatch, DOU_PAGE)
 
-    # No selector is known for Work.ua, so the similar vacancies are included.
     assert "Схожі вакансії" in fetch_vacancy_text(WORK_LINK)
 
 
-def test_too_short_text_is_none(monkeypatch):
+def test_too_short_text_gives_none(monkeypatch):
     use_page(monkeypatch, "<html><body><p>Short.</p></body></html>")
 
     assert fetch_vacancy_text(DOU_LINK) is None
 
 
-def test_download_error_is_none(monkeypatch):
+def test_download_error_gives_none(monkeypatch):
     async def broken(url):
         raise ValueError("address is not allowed")
 
@@ -89,7 +88,6 @@ def test_download_error_is_none(monkeypatch):
 
     assert fetch_vacancy_text(DOU_LINK) is None
 
-# --- the real download (only the network is replaced) ---
 def use_transport(monkeypatch, handler):
     """Run the real _download code, but answer from `handler` instead of the network."""
     real_client = httpx.AsyncClient
@@ -100,7 +98,7 @@ def use_transport(monkeypatch, handler):
     )
 
 
-def test_redirect_to_a_foreign_site_is_not_followed(monkeypatch):
+def test_does_not_follow_redirect_to_other_site(monkeypatch):
     asked = []
 
     def handler(request):
@@ -110,10 +108,10 @@ def test_redirect_to_a_foreign_site_is_not_followed(monkeypatch):
     use_transport(monkeypatch, handler)
 
     assert fetch_vacancy_text(DOU_LINK) is None
-    assert asked == ["jobs.dou.ua"]  # the foreign address was never requested
+    assert asked == ["jobs.dou.ua"]
 
 
-def test_redirect_inside_allowed_sites_is_followed(monkeypatch):
+def test_follows_redirect_to_allowed_site(monkeypatch):
     def handler(request):
         if request.url.path.endswith("/old/"):
             return httpx.Response(301, headers={"Location": "https://jobs.dou.ua/new/"})
@@ -124,13 +122,13 @@ def test_redirect_inside_allowed_sites_is_followed(monkeypatch):
     assert "Vacancy description." in fetch_vacancy_text("https://jobs.dou.ua/old/")
 
 
-def test_http_error_status_is_none(monkeypatch):
+def test_http_error_gives_none(monkeypatch):
     use_transport(monkeypatch, lambda request: httpx.Response(403))
 
     assert fetch_vacancy_text(DOU_LINK) is None
 
 
-def test_address_of_another_site_is_refused_before_any_request(monkeypatch):
+def test_other_site_link_is_never_requested(monkeypatch):
     use_transport(monkeypatch, lambda request: pytest.fail("no request must be sent"))
 
     assert fetch_vacancy_text("https://evil.example.com/jobs/1/") is None

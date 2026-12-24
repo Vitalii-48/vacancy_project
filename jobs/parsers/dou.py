@@ -10,12 +10,10 @@ from jobs.constants import DEFAULT_DAYS, USER_AGENT
 from jobs.exceptions import ParserError
 from jobs.filters import is_junior_level, is_recent
 
-# The site already filters: experience 1-3 years, remote, Python.
-URL = "https://jobs.dou.ua/vacancies/feeds/?exp=1-3&remote&category=Python"# DOU blocks the default "python-requests" name, so we look like a browser.
+URL = "https://jobs.dou.ua/vacancies/feeds/?exp=1-3&remote&category=Python"
 HEADERS = {"User-Agent": USER_AGENT}
 NETWORK_TIMEOUT = 15
 
-# Marker constants and RSS-keys
 RSS_TITLE_KEY = "title"
 RSS_LINK_KEY = "link"
 RSS_PUBLISHED_KEY = "published"
@@ -39,7 +37,6 @@ def _parse_date(value: str) -> datetime | None:
 
 def fetch_dou_rss(days: int = DEFAULT_DAYS) -> list[dict]:
     """Return a list of good vacancies from DOU.ua."""
-    # Download the feed. Any network problem becomes a ParserError.
     try:
         response = requests.get(URL, headers=HEADERS, timeout=NETWORK_TIMEOUT)
         response.raise_for_status()
@@ -47,25 +44,21 @@ def fetch_dou_rss(days: int = DEFAULT_DAYS) -> list[dict]:
         raise ParserError("DOU: не вдалося отримати RSS") from e
 
     feed = feedparser.parse(response.content)
-    # "bozo" check: ensure the stream is neither corrupted nor empty
     if feed.bozo and not feed.entries:
         raise ParserError("DOU: RSS не вдалося розібрати")
 
     results = []
 
     for entry in feed.entries:
-        # The title looks like "Job name в Company": cut only the end part.
         title = html.unescape(entry.get(RSS_TITLE_KEY, "").rsplit(COMPANY_SPLIT_MARKER, 1)[0]).strip()
         link = entry.get(RSS_LINK_KEY, "")
         if not title or not link:
-            continue  # skip broken entries
+            continue
 
-        # Skip vacancies with a broken or old date.
         published = _parse_date(entry.get(RSS_PUBLISHED_KEY, ""))
         if published is None or not is_recent(published,days):
             continue
 
-        # Skip senior vacancies (we check only the title here).
         if not is_junior_level(str(title)):
             continue
 
@@ -83,7 +76,6 @@ def fetch_dou_rss(days: int = DEFAULT_DAYS) -> list[dict]:
 
 
 if __name__ == "__main__":
-    # Run this file directly to test the parser.
     print("Пошук вакансій на DOU.ua...")
     jobs = fetch_dou_rss()
 

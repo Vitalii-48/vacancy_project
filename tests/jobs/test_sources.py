@@ -4,17 +4,17 @@ from jobs.queries import get_available_sources
 from jobs.sources import LOCAL_SOURCES, WEB_SOURCES
 
 
-def test_registry_matches_source_groups():
+def test_every_source_has_a_parser():
     assert set(WEB_PARSERS) == set(WEB_SOURCES)
     assert set(LOCAL_PARSERS) == set(LOCAL_SOURCES)
     assert set(ALL_PARSERS) == set(Vacancy.Source.values)
 
 
-def test_groups_do_not_overlap():
+def test_source_is_web_or_local_not_both():
     assert not set(WEB_SOURCES) & set(LOCAL_SOURCES)
 
 
-def test_source_list_has_every_source_and_marks_local_ones():
+def test_list_shows_all_sources_and_marks_local():
     sources = dict(get_available_sources())
 
     assert set(sources) == set(Vacancy.Source.values)

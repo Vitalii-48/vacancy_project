@@ -1,12 +1,9 @@
 from aiogram.types import BotCommand
 
-# How many vacancies are shown on one page of the list.
 PER_PAGE = 8
 
-# Shown to a user who has not linked the account yet.
 NOT_LINKED_TEXT = "Спочатку підключіть акаунт: сторінка «Telegram» на сайті."
 
-# The menu list. The order here is the order in Telegram.
 # The command names must match the handlers (Command("...")).
 COMMANDS = [
     BotCommand(command="vacancies", description="Вакансії"),
@@ -16,7 +13,6 @@ COMMANDS = [
     BotCommand(command="start", description="Підключити акаунт"),
 ]
 
-# Text of the /about command.
 ABOUT_TEXT = (
     "Цей бот збирає вакансії Junior Python Developer (віддалена робота) "
     "з Jooble, DOU.ua, Work.ua та Robota.ua. Він працює разом із сайтом.\n"

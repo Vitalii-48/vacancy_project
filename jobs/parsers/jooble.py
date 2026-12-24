@@ -7,15 +7,12 @@ from jobs.constants import DEFAULT_DAYS
 from jobs.exceptions import ParserError
 from jobs.filters import is_junior_level, is_python, is_recent
 
-# Configuration constants and API
 JOOBLE_BASE_URL = "https://ua.jooble.org/api"
 NETWORK_TIMEOUT = 15
 
-# Default search settings
 JOOBLE_KEYWORDS = "Python"
 JOOBLE_LOCATION = "Remote"
 
-# Jooble API JSON response keys
 API_JOBS_KEY = "jobs"
 API_TITLE_KEY = "title"
 API_SNIPPET_KEY = "snippet"
@@ -31,7 +28,6 @@ def fetch_joobl(
         days: int = DEFAULT_DAYS,
 ) -> list[dict]:
     """Return a list of good vacancies from Jooble."""
-    # If no key is given, take it from Django settings.
     if api_key is None:
         from django.conf import settings
         api_key = settings.JOOBLE_API_KEY
@@ -39,7 +35,6 @@ def fetch_joobl(
     url = f"{JOOBLE_BASE_URL}/{api_key}"
     payload = {"keywords": keywords, "location": location}
 
-    # Ask the API. Any problem becomes a ParserError.
     try:
         response = requests.post(url, json=payload, timeout=NETWORK_TIMEOUT)
         response.raise_for_status()
@@ -51,16 +46,14 @@ def fetch_joobl(
     results = []
 
     for job in jobs:
-        # .get() does not crash if a field is missing.
         title = job.get(API_TITLE_KEY, "").strip()
         snippet = job.get(API_SNIPPET_KEY, "")
         link = job.get(API_LINK_KEY, "")
         updated = job.get(API_UPDATED_KEY, "")
 
         if not title or not link:
-            continue  # skip broken records
+            continue
 
-        # Take only the date part (before the "T").
         try:
             published = datetime.fromisoformat(updated.split("T")[0])
         except ValueError:
@@ -88,7 +81,6 @@ def fetch_joobl(
 
 
 if __name__ == "__main__":
-    # Run this file directly to test the parser.
     print("Пошук вакансій на Jooble...")
     jobs_prt = fetch_joobl(api_key=config("JOOBLE_API_KEY"))
 

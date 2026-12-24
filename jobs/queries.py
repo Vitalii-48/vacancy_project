@@ -8,12 +8,9 @@ from django.utils import timezone
 from jobs.models import Vacancy, UserVacancy, ParseRun
 from jobs.sources import LOCAL_ONLY_NOTE, LOCAL_SOURCES, ALL_SOURCES
 
-# Allowed values of the status filter.
 VALID_STATUSES = {"all", "applied", "unapplied", "irrelevant"}
 
 
-# Period filter of the list: key -> (label for people, days back).
-# "Today and yesterday" is 1 day back.
 PERIODS = {
     "two_days": ("Сьогодні і вчора", 1),
     "week": ("7 днів", 7),
@@ -43,7 +40,6 @@ def get_vacancies(user=None, source: str | None = None, status: str = "all", day
         qs = qs.filter(source=source)
     qs = qs.order_by("-list_date", "-created_at")
 
-    # A guest has no statuses, so no status filter.
     if user is None or not user.is_authenticated:
         return _within_days(qs, days)
 
@@ -62,7 +58,6 @@ def get_vacancies(user=None, source: str | None = None, status: str = "all", day
         return qs.filter(user_applied=False, user_irrelevant=False)
     if status == "irrelevant":
         return qs.filter(user_irrelevant=True)
-    # "all": hide the irrelevant ones.
     return qs.filter(user_irrelevant=False)
 
 

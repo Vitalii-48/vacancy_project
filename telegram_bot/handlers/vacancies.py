@@ -164,13 +164,11 @@ async def run_parsers(call: CallbackQuery, callback_data: RunCb, user):
         text = "\n".join(parts) or "Нічого не запущено."
     else:
         try:
-            # start_parse checks that the source is known (button data can be forged).
             await sync_to_async(start_parse)(user, source)
         except ParseNotAllowed as e:
-            text = str(e)  # our own text, safe to show
+            text = str(e)
         else:
             text = "Парсинг запущено. Відкрийте джерело знову за хвилину."
 
-    # A popup is enough: the list on the screen stays as it is.
     # Telegram allows at most 200 characters in a popup.
     await call.answer(text[:200], show_alert=True)

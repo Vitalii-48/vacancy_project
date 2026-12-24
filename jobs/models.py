@@ -9,7 +9,6 @@ class Vacancy(models.Model):
     """One job vacancy. The data is the same for all users."""
 
     class Source(models.TextChoices):
-        # Allowed sources: (value in database, name for people).
         JOOBLE = "Jooble.ua", "Jooble"
         ROBOTA = "Robota.ua", "Robota.ua"
         WORK = "Work.ua", "Work.ua"
@@ -19,14 +18,12 @@ class Vacancy(models.Model):
     company = models.CharField(max_length=255)
     location = models.CharField(max_length=255, default="Remote")
     link = models.URLField(max_length=500, unique=True)
-    # Publication date from the source. Empty when the parser did not find it.
     published_on = models.DateField(null=True, blank=True)
     source = models.CharField(max_length=50, choices=Source)
-    created_at = models.DateTimeField(auto_now_add=True)  # when we saved it
+    created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        ordering = ["-created_at"]  # newest vacancies first
-        # Index makes search by source and date fast.
+        ordering = ["-created_at"]
         indexes = [models.Index(fields=["source", "-created_at"])]
 
     @property
@@ -46,13 +43,11 @@ class Vacancy(models.Model):
 class UserVacancy(models.Model):
     """Status of one vacancy for one user (applied, not interesting)."""
 
-    # Who this status belongs to. If the user is deleted, the status is deleted.
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
         related_name="vacancy_states",
     )
-    # Which vacancy this status is about.
     vacancy = models.ForeignKey(
         Vacancy,
         on_delete=models.CASCADE,
@@ -60,16 +55,14 @@ class UserVacancy(models.Model):
     )
     applied = models.BooleanField(default=False)
     is_irrelevant = models.BooleanField(default=False)
-    updated_at = models.DateTimeField(auto_now=True)  # changes on every save
+    updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
-        # One user can have only one status for one vacancy.
         constraints = [
             models.UniqueConstraint(
                 fields=["user", "vacancy"], name="unique_user_vacancy"
             ),
         ]
-        # Index makes "my applied vacancies" search fast.
         indexes = [models.Index(fields=["user", "applied", "is_irrelevant"])]
 
     def __str__(self):
@@ -85,7 +78,6 @@ class ParseRun(models.Model):
         FAILED = "failed", "Помилка"
 
     source = models.CharField(max_length=50, choices=Vacancy.Source)
-    # Who started it. Empty for a guest. Keep the run if the user is deleted.
     started_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         null=True,
@@ -96,9 +88,9 @@ class ParseRun(models.Model):
     status = models.CharField(
         max_length=10, choices=Status, default=Status.RUNNING
     )
-    days = models.PositiveSmallIntegerField(default=DEFAULT_DAYS)  # how many last days
+    days = models.PositiveSmallIntegerField(default=DEFAULT_DAYS)
     keyword = models.CharField(max_length=50, blank=True)
-    new_count = models.PositiveIntegerField(default=0)  # new vacancies saved
+    new_count = models.PositiveIntegerField(default=0)
     # Short and safe text. Never put a technical error here.
     error = models.CharField(max_length=255, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -106,7 +98,6 @@ class ParseRun(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
-        # Fast search: "last run of this source".
         indexes = [models.Index(fields=["source", "-created_at"])]
         # At most ONE "running" row per source, checked by the database.
         # The string must match Status.RUNNING (Status is not visible inside Meta).

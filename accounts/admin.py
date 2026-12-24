@@ -22,7 +22,6 @@ class CustomUserAdmin(UserAdmin):
     list_per_page = 25
 
     def get_queryset(self, request):
-        # Count related rows in ONE query.
         return super().get_queryset(request).annotate(
             _applied=Count("vacancy_states", filter=Q(vacancy_states__applied=True), distinct=True),
             _irrelevant=Count("vacancy_states", filter=Q(vacancy_states__is_irrelevant=True), distinct=True),

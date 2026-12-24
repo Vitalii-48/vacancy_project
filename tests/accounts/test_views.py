@@ -7,7 +7,7 @@ User = get_user_model()
 
 
 @pytest.mark.django_db
-def test_authenticated_user_redirect_home(client, user):
+def test_logged_in_user_goes_home(client, user):
     client.force_login(user)
     response = client.get(reverse("register"))
 
@@ -16,14 +16,14 @@ def test_authenticated_user_redirect_home(client, user):
 
 
 @pytest.mark.django_db
-def  test_guest_on_register(client):
+def test_guest_can_open_register_page(client):
     response = client.get(reverse("register"))
 
     assert response.status_code == 200
 
 
 @pytest.mark.django_db
-def test_guest_can_register_and_logs_in(client):
+def test_register_also_logs_in(client):
     response = client.post(reverse("register"), {
     "username": "newuser",
     "email": "new@gmail.com",
@@ -38,7 +38,7 @@ def test_guest_can_register_and_logs_in(client):
 
 
 @pytest.mark.django_db
-def test_guest_cannot_register_without_email(client):
+def test_email_is_required(client):
     response = client.post(reverse("register"), {
         "username": "newuser",
         "email": "",

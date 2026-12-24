@@ -36,12 +36,12 @@ class TestWorkParser:
         </html>
         """
 
-    def test_error_when_not_vacancies(self, monkeypatch):
+    def test_page_without_vacancies_raises_parser_error(self, monkeypatch):
         monkeypatch.setattr(work, "_get_page_html", lambda: "<html></html>")
         with pytest.raises(ParserError):
             fetch_work()
 
-    def test_raises_parser_error_when_browser_fails(self, monkeypatch):
+    def test_browser_error_raises_parser_error(self, monkeypatch):
         def fake_chrome_init(*_args, **_kwargs):
             raise WebDriverException("The browser failed to load")
 

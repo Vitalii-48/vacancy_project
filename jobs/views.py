@@ -24,12 +24,10 @@ def vacancy_list(request):
     sources = get_available_sources()
     valid = {value for value, _ in sources}
 
-    # Accept only known sources.
     source = request.GET.get("source", "")
     if source not in valid:
         source = ""
 
-    # Accept only known values.
     status = request.GET.get("status", "all")
     if status not in VALID_STATUSES:
         status = "all"
@@ -38,7 +36,6 @@ def vacancy_list(request):
     if period not in PERIODS:
         period = DEFAULT_PERIOD
 
-    # A guest always sees exactly one source.
     if not request.user.is_authenticated and not source and sources:
         source = sources[0][0]
 
@@ -64,7 +61,6 @@ def vacancy_list(request):
 @require_POST
 def set_status(request, vacancy_id):
     """Change the status of one vacancy for the current user."""
-    # Accept only known actions.
     action = request.POST.get("action", "")
     if action not in STATUS_FIELDS:
         return HttpResponseBadRequest("Unknown action")
@@ -89,7 +85,6 @@ def run_parse(request):
     try:
         start_parse(request.user, source)
     except ParseNotAllowed as e:
-        # The text is written by us, so it is safe to show.
         messages.error(request, str(e))
     else:
         messages.success(request, "Парсинг запущено. Оновіть сторінку за хвилину.")
